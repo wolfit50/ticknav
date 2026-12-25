@@ -8,9 +8,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { createApp } from '../server/app.js';
-import { getPassword, resetAuthStateForTest } from '../server/auth.js';
+import {
+  getPassword,
+  getTrackedLoginIpCountForTest,
+  recordLoginFailure,
+  resetAuthStateForTest,
+} from '../server/auth.js';
 import { parseDefaultLocale, parseFooterLinks } from '../server/config.js';
 import { closeDb, getFaviconDataDir } from '../server/db.js';
+import { fetchFaviconInBackground, isPrivateOrLocalHost } from '../server/favicon.js';
 import { parseMarkdownBookmarks, seedFromMarkdownIfEmpty } from '../server/import-md.js';
 import { parseJsonBackup, parseMarkdownBackup, parseNetscapeHtml } from '../server/transfer.js';
 import { escapeHtml, isSafeHttpUrl, isSafeIconUrl, normalizeUrlForDedup } from '../server/validation.js';
@@ -114,6 +120,7 @@ describe('安全校验与配置解析', () => {
 `);
     assert.equal(mdParsed.categories.length, 1);
     assert.equal(mdParsed.bookmarks.length, 1);
+    assert.equal(mdParsed.skippedInvalid, 1);
     assert.equal(mdParsed.bookmarks[0].isPinned, true);
     assert.equal(mdParsed.bookmarks[0].isPublic, true);
     assert.equal(mdParsed.bookmarks[0].subCategory, '框架');
@@ -428,5 +435,323 @@ describe('API 路由、鉴权与安全防护', () => {
     const sameCat = navSorted.bookmarks.filter((b) => b.categoryId === firstBm.categoryId);
     assert.equal(sameCat[0].id, secondBm.id);
     assert.equal(sameCat[0].sortOrder, 1);
+  });
+
+  it('拦截内网/保留主机名并校验 Favicon MIME 与并发去重', async () => {
+    for (const privateHost of [
+      'localhost',
+      'sub.localhost',
+      'nas.local',
+      'svc.internal',
+      '0.0.0.0',
+      '127.0.0.1',
+      '10.0.0.1',
+      '100.64.0.1',
+      '169.254.169.254',
+      '172.16.0.1',
+      '192.168.1.1',
+      '::1',
+      'fc00::1',
+      'fe80::1',
+      '::ffff:127.0.0.1',
+    ]) {
+      assert.equal(isPrivateOrLocalHost(privateHost), true, `expected private: ${privateHost}`);
+    }
+    assert.equal(isPrivateOrLocalHost('github.com'), false);
+
+    const origFetch = globalThis.fetch;
+    let calls = 0;
+    try {
+      // 返回 text/html 错误页时不得落盘
+      globalThis.fetch = (async () => {
+        calls += 1;
+        return new Response('<html>not an icon</html>'.repeat(20), {
+          status: 200,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        });
+      }) as typeof fetch;
+
+      await fetchFaviconInBackground('https://html-only.example');
+      assert.equal(fs.existsSync(path.join(getFaviconDataDir(), 'html-only.example.png')), false);
+
+      // 同主机并发请求应去重并仅落盘合法图片
+      calls = 0;
+      const fakePng = Buffer.alloc(256, 0x89);
+      globalThis.fetch = (async () => {
+        calls += 1;
+        await new Promise((r) => setTimeout(r, 20));
+        return new Response(fakePng, {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }) as typeof fetch;
+
+      await Promise.all([
+        fetchFaviconInBackground('https://dedup-test.example/a'),
+        fetchFaviconInBackground('https://dedup-test.example/b'),
+      ]);
+      assert.equal(calls, 1);
+      assert.equal(fs.existsSync(path.join(getFaviconDataDir(), 'dedup-test.example.png')), true);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('未登录不暴露私密分类、未知 /api/* 返回 404 JSON、Referer CSRF 与 chunked 超大包被拦截', async () => {
+    resetAuthStateForTest();
+    const app = createApp();
+    const loginRes = await app.request('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'TestPassword#2026' }),
+    });
+    const cookieHeader = loginRes.headers.get('set-cookie')!.split(';')[0];
+
+    // 创建一个仅含私密书签的分类
+    const privCatRes = await app.request('/api/categories', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ title: '绝密内网', icon: 'lock' }),
+    });
+    const { category: privCat } = (await privCatRes.json()) as { category: { id: string } };
+    await app.request('/api/bookmarks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({
+        title: 'Secret',
+        url: 'https://secret.example',
+        categoryId: privCat.id,
+        isPublic: false,
+      }),
+    });
+
+    // 未登录访问 /api/nav 不得出现该私密分类
+    const unauthNav = (await (await app.request('/api/nav')).json()) as {
+      categories: Array<{ id: string }>;
+    };
+    assert.ok(!unauthNav.categories.some((c) => c.id === privCat.id));
+
+    // 未知 /api/* 返回 404 JSON
+    const missingApi = await app.request('/api/does-not-exist');
+    assert.equal(missingApi.status, 404);
+    assert.equal(((await missingApi.json()) as { code: string }).code, 'NOT_FOUND');
+
+    // 无 Origin 但携带跨站 Referer 时触发 403 CSRF
+    const refererCsrf = await app.request('/api/categories', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookieHeader,
+        Host: 'localhost:4322',
+        Referer: 'https://evil.example/phish',
+      },
+      body: JSON.stringify({ title: 'Referer CSRF' }),
+    });
+    assert.equal(refererCsrf.status, 403);
+
+    // 无 Content-Length 的流式超大包同样触发 413
+    const bigChunk = new Uint8Array(6 * 1024 * 1024);
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(bigChunk);
+        controller.close();
+      },
+    });
+    const req = new Request('http://localhost/api/transfer/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: stream,
+      // @ts-expect-error Node fetch RequestInit requires duplex for streaming bodies
+      duplex: 'half',
+    });
+    const bigRes = await app.request(req);
+    assert.equal(bigRes.status, 413);
+    assert.equal(((await bigRes.json()) as { code: string }).code, 'PAYLOAD_TOO_LARGE');
+  });
+
+  it('空 Markdown 在 replace 模式下被拒绝且不清空现有数据，限流表受硬上限保护且登出 Cookie 继承 HTTPS 属性', async () => {
+    resetAuthStateForTest();
+    const app = createApp();
+    const loginRes = await app.request('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'TestPassword#2026' }),
+    });
+    const cookieHeader = loginRes.headers.get('set-cookie')!.split(';')[0];
+
+    const beforeNav = (await (await app.request('/api/nav', { headers: { Cookie: cookieHeader } })).json()) as {
+      bookmarks: Array<{ id: number }>;
+    };
+    assert.ok(beforeNav.bookmarks.length > 0);
+
+    // 仅含注释/非法链接的 Markdown 在 replace 模式下必须返回 400 EMPTY_IMPORT
+    const emptyMdRes = await app.request('/api/transfer/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({
+        format: 'markdown',
+        mode: 'replace',
+        content: '# 空文件\n- [Bad](javascript:alert(1))\n',
+      }),
+    });
+    assert.equal(emptyMdRes.status, 400);
+    assert.equal(((await emptyMdRes.json()) as { code: string }).code, 'EMPTY_IMPORT');
+
+    const afterNav = (await (await app.request('/api/nav', { headers: { Cookie: cookieHeader } })).json()) as {
+      bookmarks: Array<{ id: number }>;
+    };
+    assert.equal(afterNav.bookmarks.length, beforeNav.bookmarks.length);
+
+    // 登录限流 Map 硬上限（<= 1000）
+    resetAuthStateForTest();
+    const now = Date.now();
+    for (let i = 0; i < 1200; i++) {
+      recordLoginFailure(`198.51.100.${i}`, now);
+    }
+    assert.ok(getTrackedLoginIpCountForTest() <= 1000);
+
+    // 多级反代 x-forwarded-proto: https, http 下登录与登出 Cookie 均带 Secure
+    const savedTrustProxy = process.env.TRUST_PROXY;
+    process.env.TRUST_PROXY = 'true';
+    resetAuthStateForTest();
+    try {
+      const httpsLogin = await app.request('/api/auth/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-Proto': 'https, http',
+        },
+        body: JSON.stringify({ password: 'TestPassword#2026' }),
+      });
+      assert.ok(httpsLogin.headers.get('set-cookie')?.includes('Secure'));
+
+      const httpsLogout = await app.request('/api/auth/logout', {
+        method: 'POST',
+        headers: { 'X-Forwarded-Proto': 'https, http' },
+      });
+      const logoutCookie = httpsLogout.headers.get('set-cookie') || '';
+      assert.ok(logoutCookie.includes('Secure'));
+      assert.ok(logoutCookie.includes('HttpOnly'));
+    } finally {
+      if (savedTrustProxy === undefined) delete process.env.TRUST_PROXY;
+      else process.env.TRUST_PROXY = savedTrustProxy;
+      resetAuthStateForTest();
+    }
+  });
+
+  it('支持书签编辑、仅改 subCategory 排序、分类编辑/上下移动与非空分类删除保护', async () => {
+    resetAuthStateForTest();
+    const app = createApp();
+    const loginRes = await app.request('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'TestPassword#2026' }),
+    });
+    const cookieHeader = loginRes.headers.get('set-cookie')!.split(';')[0];
+
+    // 创建两个分类用于移动与非空删除测试
+    const catARes = await app.request('/api/categories', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ title: 'Cat A', icon: 'folder' }),
+    });
+    const { category: catA } = (await catARes.json()) as { category: { id: string } };
+
+    const catBRes = await app.request('/api/categories', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ title: 'Cat B', icon: 'code' }),
+    });
+    const { category: catB } = (await catBRes.json()) as { category: { id: string } };
+
+    // 重命名分类与更新图标，以及不存在分类返回 404
+    const renameRes = await app.request(`/api/categories/${catA.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ title: 'Cat A Renamed', icon: 'star' }),
+    });
+    assert.equal(renameRes.status, 200);
+    const renamed = (await renameRes.json()) as { category: { title: string; icon: string } };
+    assert.equal(renamed.category.title, 'Cat A Renamed');
+    assert.equal(renamed.category.icon, 'star');
+
+    const missingCatRes = await app.request('/api/categories/does-not-exist', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ title: 'Nope' }),
+    });
+    assert.equal(missingCatRes.status, 404);
+
+    // 上移 Cat B，确认顺序排到 Cat A 之前
+    const moveRes = await app.request(`/api/categories/${catB.id}/move`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ direction: 'up' }),
+    });
+    assert.equal(moveRes.status, 200);
+    const navMoved = (await (await app.request('/api/nav', { headers: { Cookie: cookieHeader } })).json()) as {
+      categories: Array<{ id: string }>;
+    };
+    const idxA = navMoved.categories.findIndex((c) => c.id === catA.id);
+    const idxB = navMoved.categories.findIndex((c) => c.id === catB.id);
+    assert.ok(idxB >= 0 && idxA > idxB);
+
+    // 在 Cat A 下创建书签，验证非空分类禁止删除
+    const bmCreate = await app.request('/api/bookmarks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ title: 'Orig', url: 'https://orig.example', categoryId: catA.id }),
+    });
+    const { bookmark: bm } = (await bmCreate.json()) as { bookmark: { id: number } };
+
+    const nonEmptyDel = await app.request(`/api/categories/${catA.id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookieHeader },
+    });
+    assert.equal(nonEmptyDel.status, 400);
+    assert.equal(((await nonEmptyDel.json()) as { code: string }).code, 'CATEGORY_NOT_EMPTY');
+
+    // 编辑书签（PUT /api/bookmarks/:id）与 404 检查
+    const putRes = await app.request(`/api/bookmarks/${bm.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({
+        title: 'Updated',
+        url: 'https://updated.example',
+        desc: 'new desc',
+        categoryId: catA.id,
+        subCategory: 'Sub1',
+        isPublic: true,
+      }),
+    });
+    assert.equal(putRes.status, 200);
+    const putData = (await putRes.json()) as { bookmark: { title: string; subCategory: string; isPublic: boolean } };
+    assert.equal(putData.bookmark.title, 'Updated');
+    assert.equal(putData.bookmark.subCategory, 'Sub1');
+    assert.equal(putData.bookmark.isPublic, true);
+
+    const missingBmPut = await app.request('/api/bookmarks/999999', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ title: 'X', url: 'https://x.example', categoryId: catA.id }),
+    });
+    assert.equal(missingBmPut.status, 404);
+
+    // 仅传 subCategory 不传 categoryId 的 reorder 必须生效
+    const subReorder = await app.request('/api/bookmarks/reorder', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ items: [{ id: bm.id, subCategory: 'Sub2', sortOrder: 1 }] }),
+    });
+    assert.equal(subReorder.status, 200);
+    const navAfterSub = (await (await app.request('/api/nav', { headers: { Cookie: cookieHeader } })).json()) as {
+      bookmarks: Array<{ id: number; subCategory: string }>;
+    };
+    assert.equal(navAfterSub.bookmarks.find((b) => b.id === bm.id)?.subCategory, 'Sub2');
+
+    // 清理测试书签和分类
+    await app.request(`/api/bookmarks/${bm.id}`, { method: 'DELETE', headers: { Cookie: cookieHeader } });
+    assert.equal((await app.request(`/api/categories/${catA.id}`, { method: 'DELETE', headers: { Cookie: cookieHeader } })).status, 200);
+    assert.equal((await app.request(`/api/categories/${catB.id}`, { method: 'DELETE', headers: { Cookie: cookieHeader } })).status, 200);
   });
 });

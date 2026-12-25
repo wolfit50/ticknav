@@ -14,8 +14,8 @@ services:
       - COOKIE_SECRET=${COOKIE_SECRET:-}
       - TRUST_PROXY=${TRUST_PROXY:-false}
       - SITE_TITLE=${SITE_TITLE:-TickNav}
-      - SITE_SUBTITLE=${SITE_SUBTITLE:-轻量 · 极速}
-      - SITE_PUBLIC_SUBTITLE=${SITE_PUBLIC_SUBTITLE:-公共精选}
+      - SITE_SUBTITLE=${SITE_SUBTITLE:-}
+      - SITE_PUBLIC_SUBTITLE=${SITE_PUBLIC_SUBTITLE:-}
       - FOOTER_LINKS=${FOOTER_LINKS:-GitHub|https://github.com/wolfit50/ticknav}
     volumes:
       - ./data:/app/data

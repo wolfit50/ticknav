@@ -8,9 +8,9 @@ import { isAuthenticated } from '../auth.js';
 import { extractHostname, resolveExistingFaviconUrl, fetchFaviconInBackground } from '../favicon.js';
 import { isSafeHttpUrl, isSafeIconUrl } from '../validation.js';
 
-export function serializeBookmark(row: BookmarkRow) {
+export function serializeBookmark(row: BookmarkRow, faviconFiles?: Set<string>) {
   const hostname = extractHostname(row.url);
-  const iconUrl = row.icon || resolveExistingFaviconUrl(hostname) || null;
+  const iconUrl = row.icon || resolveExistingFaviconUrl(hostname, faviconFiles) || null;
   return {
     id: row.id,
     title: row.title,
@@ -156,6 +156,9 @@ bookmarkRoutes.patch('/reorder', async (c) => {
 
   const now = Date.now();
   const updateOrderOnly = db.prepare('UPDATE bookmarks SET sort_order = ?, updated_at = ? WHERE id = ?');
+  const updateSubAndOrder = db.prepare(
+    'UPDATE bookmarks SET sub_category = ?, sort_order = ?, updated_at = ? WHERE id = ?'
+  );
   const updateWithGroup = db.prepare(
     'UPDATE bookmarks SET category_id = ?, sub_category = ?, sort_order = ?, updated_at = ? WHERE id = ?'
   );
@@ -165,6 +168,8 @@ bookmarkRoutes.patch('/reorder', async (c) => {
     for (const item of normalizedItems) {
       if (item.categoryId !== undefined) {
         updateWithGroup.run(item.categoryId, item.subCategory || null, item.sortOrder, now, item.id);
+      } else if (item.subCategory !== undefined) {
+        updateSubAndOrder.run(item.subCategory || null, item.sortOrder, now, item.id);
       } else {
         updateOrderOnly.run(item.sortOrder, now, item.id);
       }

@@ -28,10 +28,22 @@ const server = serve({ fetch: app.fetch, port: PORT, hostname: HOST }, (info) =>
   console.log(`[ticknav] Server listening on http://${HOST}:${info.port}`);
 });
 
+let shuttingDown = false;
 const shutdown = () => {
-  server.close();
-  closeDb();
-  process.exit(0);
+  if (shuttingDown) return;
+  shuttingDown = true;
+
+  const forceTimer = setTimeout(() => {
+    closeDb();
+    process.exit(1);
+  }, 5000);
+  forceTimer.unref();
+
+  server.close(() => {
+    clearTimeout(forceTimer);
+    closeDb();
+    process.exit(0);
+  });
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

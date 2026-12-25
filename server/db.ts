@@ -62,6 +62,7 @@ export function getDb(): DatabaseSync {
     PRAGMA synchronous = NORMAL;
     PRAGMA cache_size = -2000;
     PRAGMA foreign_keys = ON;
+    PRAGMA busy_timeout = 5000;
 
     CREATE TABLE IF NOT EXISTS categories (
       id TEXT PRIMARY KEY,

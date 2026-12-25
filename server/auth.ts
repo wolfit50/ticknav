@@ -16,6 +16,7 @@ const SESSION_MAX_AGE = 60 * 60 * 24 * 30; // 30 天
 
 const MAX_LOGIN_ATTEMPTS = 5;
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 分钟
+const MAX_TRACKED_IPS = 1000;
 
 interface LoginAttemptRecord {
   count: number;
@@ -123,23 +124,32 @@ export function isAuthenticated(c: Context): boolean {
   return verifyToken(token);
 }
 
+function isHttpsRequest(c: Context): boolean {
+  const forwardedProto = shouldTrustProxy()
+    ? c.req.header('x-forwarded-proto')?.split(',')[0]?.trim().toLowerCase()
+    : undefined;
+  return forwardedProto === 'https' || c.req.url.startsWith('https://');
+}
+
 export function setAuthCookie(c: Context): void {
   const exp = Date.now() + SESSION_MAX_AGE * 1000;
   const token = signToken(exp);
-  const isHttps =
-    (shouldTrustProxy() && c.req.header('x-forwarded-proto') === 'https') ||
-    c.req.url.startsWith('https://');
   setCookie(c, COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'Lax',
-    secure: isHttps,
+    secure: isHttpsRequest(c),
     path: '/',
     maxAge: SESSION_MAX_AGE,
   });
 }
 
 export function clearAuthCookie(c: Context): void {
-  deleteCookie(c, COOKIE_NAME, { path: '/' });
+  deleteCookie(c, COOKIE_NAME, {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'Lax',
+    secure: isHttpsRequest(c),
+  });
 }
 
 /**
@@ -176,18 +186,28 @@ export function checkLoginRateLimit(ip: string, now = Date.now()): { blocked: bo
 }
 
 export function recordLoginFailure(ip: string, now = Date.now()): void {
-  // 防止极端场景下内存无限增长，惰性清理过期项
-  if (loginAttempts.size > 1000) {
+  const existing = loginAttempts.get(ip);
+  if (existing && now < existing.resetAt) {
+    existing.count += 1;
+    return;
+  }
+  if (existing) {
+    loginAttempts.delete(ip);
+  }
+
+  // 限制内存 Map 上限：先清理过期项，仍满时淘汰最早插入的记录
+  if (loginAttempts.size >= MAX_TRACKED_IPS) {
     for (const [key, value] of loginAttempts.entries()) {
       if (now >= value.resetAt) loginAttempts.delete(key);
     }
+    while (loginAttempts.size >= MAX_TRACKED_IPS) {
+      const oldestKey = loginAttempts.keys().next().value;
+      if (oldestKey === undefined) break;
+      loginAttempts.delete(oldestKey);
+    }
   }
-  const existing = loginAttempts.get(ip);
-  if (!existing || now >= existing.resetAt) {
-    loginAttempts.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-  } else {
-    existing.count += 1;
-  }
+
+  loginAttempts.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
 }
 
 export function clearLoginFailures(ip: string): void {
@@ -195,8 +215,12 @@ export function clearLoginFailures(ip: string): void {
 }
 
 /**
- * 仅供单元测试重置内存限流状态与缓存
+ * 仅供单元测试检查限流表大小与重置状态
  */
+export function getTrackedLoginIpCountForTest(): number {
+  return loginAttempts.size;
+}
+
 export function resetAuthStateForTest(): void {
   loginAttempts.clear();
   cachedGeneratedPassword = null;

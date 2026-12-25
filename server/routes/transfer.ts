@@ -112,7 +112,7 @@ transferRoutes.post('/import', async (c) => {
     return c.json({ error: '文件解析失败，请检查文件格式', code: 'INVALID_FORMAT' }, 400);
   }
 
-  if (parsed.bookmarks.length === 0 && parsed.categories.length === 0) {
+  if (parsed.bookmarks.length === 0 && (mode === 'replace' || parsed.categories.length === 0)) {
     return c.json({ error: '未在文件中找到可导入的书签', code: 'EMPTY_IMPORT' }, 400);
   }
 

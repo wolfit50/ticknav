@@ -3,7 +3,7 @@
  * 支持 Netscape 浏览器书签 HTML、TickNav JSON 备份与 Markdown 清单的解析和序列化
  */
 import type { BookmarkRow, CategoryRow } from './db.js';
-import { parseFrontmatter, parseMarkdownBookmarks } from './import-md.js';
+import { parseFrontmatter, parseMarkdownBookmarksWithStats } from './import-md.js';
 import { decodeHtmlEntities, isSafeHttpUrl, isSafeIconUrl } from './validation.js';
 
 export interface TransferCategory {
@@ -280,7 +280,8 @@ export function parseMarkdownBackup(raw: string, defaultPublic = false): ParsedT
       const start = (m.index ?? 0) + m[0].length;
       const end = i + 1 < markers.length ? (markers[i + 1].index ?? raw.length) : raw.length;
       const sectionBody = raw.slice(start, end);
-      const parsedItems = parseMarkdownBookmarks(sectionBody);
+      const { items: parsedItems, skippedInvalid: sectionSkipped } = parseMarkdownBookmarksWithStats(sectionBody);
+      skippedInvalid += sectionSkipped;
 
       for (let j = 0; j < parsedItems.length; j++) {
         const it = parsedItems[j];
@@ -303,11 +304,17 @@ export function parseMarkdownBackup(raw: string, defaultPublic = false): ParsedT
 
   // 回退到单分类 Frontmatter 或普通 Markdown 列表
   const { meta, body } = parseFrontmatter(raw);
+  const { items: parsedItems, skippedInvalid: bodySkipped } = parseMarkdownBookmarksWithStats(body);
+  skippedInvalid += bodySkipped;
+
+  if (parsedItems.length === 0) {
+    return { categories, bookmarks, skippedInvalid };
+  }
+
   const categoryTitle = meta.title?.trim() || DEFAULT_IMPORT_CATEGORY;
   const categoryIcon = meta.icon?.trim() || 'folder';
   categories.push({ title: categoryTitle, icon: categoryIcon });
 
-  const parsedItems = parseMarkdownBookmarks(body);
   for (let j = 0; j < parsedItems.length; j++) {
     const it = parsedItems[j];
     bookmarks.push({

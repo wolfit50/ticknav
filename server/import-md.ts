@@ -30,9 +30,13 @@ export function parseFrontmatter(raw: string): { meta: Record<string, string>; b
   return { meta, body: match[2] };
 }
 
-export function parseMarkdownBookmarks(body: string): ParsedBookmark[] {
+export function parseMarkdownBookmarksWithStats(body: string): {
+  items: ParsedBookmark[];
+  skippedInvalid: number;
+} {
   const lines = body.split(/\r?\n/);
   const items: ParsedBookmark[] = [];
+  let skippedInvalid = 0;
   let currentSub: string | undefined;
 
   const linkRegex = /^(?:[-*+]|\d+\.)\s+\[(.*?)\]\((.*?)\)(?:\s*[-—:]?\s*(.*?))?$/;
@@ -56,7 +60,10 @@ export function parseMarkdownBookmarks(body: string): ParsedBookmark[] {
 
     const title = m[1].trim();
     const url = m[2].trim();
-    if (!title || !isSafeHttpUrl(url)) continue;
+    if (!title || !isSafeHttpUrl(url)) {
+      skippedInvalid += 1;
+      continue;
+    }
 
     let rawDesc = (m[3] || '').trim();
     let icon: string | undefined;
@@ -84,7 +91,11 @@ export function parseMarkdownBookmarks(body: string): ParsedBookmark[] {
     items.push({ title, url, desc, icon, subCategory: currentSub, isPinned, isPublic });
   }
 
-  return items;
+  return { items, skippedInvalid };
+}
+
+export function parseMarkdownBookmarks(body: string): ParsedBookmark[] {
+  return parseMarkdownBookmarksWithStats(body).items;
 }
 
 /**
