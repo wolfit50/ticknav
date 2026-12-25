@@ -4,6 +4,19 @@ All notable changes to **TickNav** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2] - 2026-12-25
+
+### Security & Fixes
+- **Streaming Body Limit & CSRF Hardening**: Replaced `Content-Length`-only check with Hono `bodyLimit()` middleware (covering chunked transfer encoding) and extended CSRF host validation to fall back to `Referer` when `Origin` is absent.
+- **Private Category & API Route Isolation**: Unauthenticated `/api/nav` requests now only return categories containing at least one public bookmark (preventing private category name leaks); unmatched `/api/*` paths return `404` JSON instead of falling through to the SPA HTML.
+- **Auth & Rate-Limit Resilience**: Enforced a hard cap with FIFO eviction on tracked login-attempt IPs, and aligned `clearAuthCookie` attributes (`httpOnly`, `sameSite`, `secure` via `X-Forwarded-Proto`) with `setAuthCookie`.
+- **Favicon Hardening & Performance**: Expanded private/reserved host filtering (IPv4 CGNAT/link-local, IPv6 ULA/link-local/IPv4-mapped, `.local`/`.internal`), validated response image MIME types, deduplicated concurrent fetches per host, switched serving reads to async I/O, and added directory indexing for `/api/nav`.
+- **Import Safety & SQLite Stability**: Prevented empty Markdown files from wiping existing data in `replace` mode, tracked invalid-link skip stats in Markdown imports, supported `subCategory`-only updates in `PATCH /api/bookmarks/reorder`, enabled `PRAGMA busy_timeout = 5000`, added graceful shutdown drain timeout, and cleared hardcoded default subtitles in `docker-compose.yml`.
+
+### Changed
+- **Frontend Modularization**: Refactored monolithic `App.tsx` and `Modals.tsx` into reusable UI primitives (`src/components/ui/Modal.tsx`, `ConfirmDialog.tsx`, `ToastStack.tsx`), dedicated modal components (`src/components/modals/*`), `CategorySection.tsx`, and custom hooks (`useBookmarkReorder.ts`, `useCategoryScrollSpy.ts`).
+- **Expanded Server Tests**: Increased automated test coverage to 19 integration & security test cases covering private host filtering, MIME validation, concurrent fetch dedup, chunked body limit, Referer CSRF, empty replace protection, and category/bookmark management.
+
 ## [1.1.1] - 2026-12-25
 
 ### Added
