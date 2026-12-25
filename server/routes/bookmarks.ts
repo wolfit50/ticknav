@@ -240,7 +240,7 @@ bookmarkRoutes.put('/:id', async (c) => {
   );
 
   const updated = db.prepare('SELECT * FROM bookmarks WHERE id = ?').get(id) as unknown as BookmarkRow;
-  if (!icon && updated.url !== existing.url) {
+  if (!icon && (updated.url !== existing.url || existing.icon)) {
     void fetchFaviconInBackground(updated.url);
   }
 

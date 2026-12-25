@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { IconPickerGrid } from './Icons';
+import { getInitialsSvgUri } from './BookmarkCard';
 import type { LocaleSetting, TranslateFn } from '../i18n';
 import type {
   Bookmark,
@@ -60,6 +61,7 @@ export const BookmarkEditModal: React.FC<{
   open: boolean;
   isEditing: boolean;
   saving: boolean;
+  cachedIconUrl?: string | null;
   formState: BookmarkFormPayload;
   categories: Category[];
   subCategorySuggestions: string[];
@@ -75,6 +77,7 @@ export const BookmarkEditModal: React.FC<{
   open,
   isEditing,
   saving,
+  cachedIconUrl,
   formState,
   categories,
   subCategorySuggestions,
@@ -87,6 +90,41 @@ export const BookmarkEditModal: React.FC<{
   onSubmit,
   t,
 }) => {
+  const fallbackIcon = useMemo(() => getInitialsSvgUri(formState.title || 'T'), [formState.title]);
+  const [debouncedIcon, setDebouncedIcon] = useState<string>(formState.icon.trim());
+
+  // 输入自定义图标地址时做轻量防抖，避免逐字输入触发无效中间请求
+  useEffect(() => {
+    const trimmed = formState.icon.trim();
+    if (!trimmed) {
+      setDebouncedIcon('');
+      return;
+    }
+    const timer = window.setTimeout(() => setDebouncedIcon(trimmed), 280);
+    return () => window.clearTimeout(timer);
+  }, [formState.icon]);
+
+  const validCustomPreview = useMemo(() => {
+    if (!debouncedIcon) return '';
+    if ((debouncedIcon.startsWith('/icons/') || debouncedIcon.startsWith('/favicons/')) && !debouncedIcon.includes('..')) {
+      return debouncedIcon;
+    }
+    try {
+      const u = new URL(debouncedIcon);
+      if ((u.protocol === 'http:' || u.protocol === 'https:') && u.hostname.includes('.')) {
+        return debouncedIcon;
+      }
+    } catch {}
+    return '';
+  }, [debouncedIcon]);
+
+  const desiredPreview = validCustomPreview || cachedIconUrl || fallbackIcon;
+  const [previewSrc, setPreviewSrc] = useState<string>(desiredPreview);
+
+  useEffect(() => {
+    setPreviewSrc(desiredPreview);
+  }, [desiredPreview]);
+
   if (!open) return null;
   const dialogTitle = isEditing ? t('modal.bookmark.editTitle') : t('modal.bookmark.createTitle');
   return (
@@ -179,6 +217,42 @@ export const BookmarkEditModal: React.FC<{
               onChange={(e) => onFormChange((s) => ({ ...s, desc: e.target.value }))}
               placeholder={t('modal.bookmark.descPlaceholder')}
             />
+          </div>
+          <div className="form-item">
+            <label className="form-label" htmlFor="bookmark-icon-input">
+              {t('modal.bookmark.icon')} <span className="optional-tag">{t('modal.bookmark.optional')}</span>
+            </label>
+            <div className="icon-input-row">
+              <div className="bookmark-icon-box icon-input-preview" aria-hidden="true">
+                <img
+                  src={previewSrc}
+                  alt=""
+                  className="bookmark-favicon"
+                  onError={() => {
+                    if (previewSrc !== fallbackIcon) setPreviewSrc(fallbackIcon);
+                  }}
+                />
+              </div>
+              <input
+                id="bookmark-icon-input"
+                type="text"
+                className="form-input"
+                value={formState.icon}
+                onChange={(e) => onFormChange((s) => ({ ...s, icon: e.target.value }))}
+                placeholder={t('modal.bookmark.iconPlaceholder')}
+              />
+              {formState.icon && (
+                <button
+                  type="button"
+                  className="modal-close-btn icon-clear-btn"
+                  title={t('modal.bookmark.iconClear')}
+                  aria-label={t('modal.bookmark.iconClear')}
+                  onClick={() => onFormChange((s) => ({ ...s, icon: '' }))}
+                >
+                  ✕
+                </button>
+              )}
+            </div>
           </div>
           <div className="form-row" style={{ alignItems: 'center', gap: 20 }}>
             <label className="inline-check">

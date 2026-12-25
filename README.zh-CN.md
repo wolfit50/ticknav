@@ -3,13 +3,14 @@
   <h1>TickNav</h1>
   <p><strong>基于 Node 24 原生 SQLite、Hono 与 React 的超轻量自托管极简导航站</strong></p>
   <p>
+    <a href="https://nav.wilf.cn/"><img src="https://img.shields.io/badge/在线演示-nav.wilf.cn-0284c7.svg" alt="在线演示" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0284c7.svg" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/node-%3E%3D24.15-339933.svg" alt="Node 24+" />
     <img src="https://img.shields.io/badge/sqlite-built--in-003b57.svg" alt="Built-in SQLite" />
     <img src="https://img.shields.io/badge/memory-~35MB%20RSS-38bdf8.svg" alt="Low Memory" />
   </p>
   <p>
-    <a href="README.md">English</a> · <strong>简体中文</strong>
+    <a href="README.md">English</a> · <strong>简体中文</strong> · <a href="https://nav.wilf.cn/">在线演示</a>
   </p>
 </div>
 

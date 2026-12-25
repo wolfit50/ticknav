@@ -3,13 +3,14 @@
   <h1>TickNav</h1>
   <p><strong>An ultra-lightweight, self-hosted bookmark startpage powered by Node 24 SQLite, Hono, and React.</strong></p>
   <p>
+    <a href="https://nav.wilf.cn/"><img src="https://img.shields.io/badge/demo-nav.wilf.cn-0284c7.svg" alt="Live Demo" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0284c7.svg" alt="MIT License" /></a>
     <img src="https://img.shields.io/badge/node-%3E%3D24.15-339933.svg" alt="Node 24+" />
     <img src="https://img.shields.io/badge/sqlite-built--in-003b57.svg" alt="Built-in SQLite" />
     <img src="https://img.shields.io/badge/memory-~35MB%20RSS-38bdf8.svg" alt="Low Memory" />
   </p>
   <p>
-    <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
+    <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="https://nav.wilf.cn/">Live Demo</a>
   </p>
 </div>
 

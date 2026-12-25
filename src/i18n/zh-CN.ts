@@ -106,6 +106,9 @@ export const zhCN = {
   'modal.bookmark.categoryIcon': '分类图标',
   'modal.bookmark.desc': '简要说明',
   'modal.bookmark.descPlaceholder': '一句话描述该站点用途',
+  'modal.bookmark.icon': '图标',
+  'modal.bookmark.iconPlaceholder': '留空自动抓取，支持 https://... 或 /icons/...',
+  'modal.bookmark.iconClear': '清除自定义图标',
   'modal.bookmark.isPinned': '置顶常用',
   'modal.bookmark.isPublic': '访客可见',
 

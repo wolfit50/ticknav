@@ -11,7 +11,6 @@ html {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
   color-scheme: dark light;
   scroll-behavior: smooth;
-  scroll-padding-top: 96px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -396,7 +395,7 @@ body {
 /* 分类板块容器 (Category Section) */
 .category-section {
   margin-bottom: 48px;
-  scroll-margin-top: 84px;
+  scroll-margin-top: 82px;
 }
 
 .category-header {
@@ -1023,6 +1022,23 @@ body {
   color: var(--accent-fg);
   background: var(--accent-primary);
   border-color: transparent;
+}
+
+.icon-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.icon-input-preview {
+  width: 40px;
+  height: 40px;
+}
+
+.icon-clear-btn {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
 }
 
 /* 右上角语义化堆叠 Toast（遵循最佳实践：高对比、语义图标、滑入动效、可手动关闭） */

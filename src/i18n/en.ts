@@ -108,6 +108,9 @@ export const en: Record<MessageKey, string> = {
   'modal.bookmark.categoryIcon': 'Category icon',
   'modal.bookmark.desc': 'Description',
   'modal.bookmark.descPlaceholder': 'Short note about this site',
+  'modal.bookmark.icon': 'Icon',
+  'modal.bookmark.iconPlaceholder': 'Auto-fetch if blank, or https://... / /icons/...',
+  'modal.bookmark.iconClear': 'Clear custom icon',
   'modal.bookmark.isPinned': 'Pin to top',
   'modal.bookmark.isPublic': 'Visible to guests',
 

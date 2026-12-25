@@ -4,6 +4,15 @@ All notable changes to **TickNav** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-25
+
+### Added
+- **Live Demo Link**: Added live demo link (`https://nav.wilf.cn/`) to both English and Chinese READMEs.
+- **Bookmark Icon Editor**: Added an optional Icon URL/path field with a debounced 40×40 live preview and one-click clear button inside the bookmark create/edit modal; clearing a custom icon automatically triggers background favicon fetching if uncached.
+
+### Fixed
+- **Category Nav Scroll Positioning & Scrollspy**: Removed duplicate `html { scroll-padding-top }` stacking against `.category-section { scroll-margin-top }`, replaced raw anchor jump with exact dynamic offset scrolling + click-lock to prevent active-pill bounce-back and mid-scroll flicker, and added accurate initial `#category-*` hash positioning on load.
+
 ## [1.1.0] - 2026-12-25
 
 ### Added

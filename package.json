@@ -1,6 +1,6 @@
 {
   "name": "ticknav",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "An ultra-lightweight, self-hosted bookmark startpage powered by Node 24 SQLite, Hono, and React.",
   "license": "MIT",
   "type": "module",
