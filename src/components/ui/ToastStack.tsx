@@ -1,12 +1,13 @@
 import React from 'react';
-import type { ToastItem } from '../hooks/useToast';
-import type { TranslateFn } from '../i18n';
+import type { ToastItem } from '../../hooks/useToast';
 
-export const ToastStack: React.FC<{
+export interface ToastStackProps {
   toasts: ToastItem[];
+  dismissLabel: string;
   onDismiss: (id: number) => void;
-  t: TranslateFn;
-}> = ({ toasts, onDismiss, t }) => {
+}
+
+export const ToastStack: React.FC<ToastStackProps> = ({ toasts, dismissLabel, onDismiss }) => {
   if (toasts.length === 0) return null;
 
   return (
@@ -41,7 +42,7 @@ export const ToastStack: React.FC<{
           <button
             type="button"
             className="toast-close"
-            aria-label={t('action.dismissToast')}
+            aria-label={dismissLabel}
             onClick={() => onDismiss(toast.id)}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
