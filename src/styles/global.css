@@ -57,27 +57,6 @@ body {
   border-bottom: 1px solid var(--border-subtle);
 }
 
-@media (max-width: 640px) {
-  .site-header {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 16px;
-  }
-  .header-actions {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .quick-filter-wrapper {
-    flex: 1;
-  }
-  .quick-filter-input {
-    width: 100%;
-  }
-  .quick-filter-input:focus {
-    width: 100%;
-  }
-}
-
 .brand-wrapper {
   display: flex;
   align-items: center;
@@ -142,6 +121,27 @@ body {
   width: 280px;
   border-color: var(--accent-primary);
   box-shadow: 0 0 0 3px var(--accent-light);
+}
+
+@media (max-width: 640px) {
+  .site-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+  .header-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+  .quick-filter-wrapper {
+    flex: 1 1 100%;
+  }
+  .quick-filter-input,
+  .quick-filter-input:focus {
+    width: 100%;
+  }
 }
 
 .quick-filter-icon {
@@ -851,6 +851,8 @@ body {
   width: 100%;
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 197, 232, 0.25) transparent;
   padding: 24px;
   color: var(--text-main);
   background: var(--bg-surface-hover);
@@ -1027,7 +1029,7 @@ body {
 @keyframes toastSlideIn {
   from {
     opacity: 0;
-    transform: translate3d(18px, 0, 0) scale(0.96);
+    transform: translate3d(0, 14px, 0) scale(0.96);
   }
   to {
     opacity: 1;
@@ -1037,8 +1039,8 @@ body {
 
 .toast-stack {
   position: fixed;
-  top: 20px;
-  right: 20px;
+  right: 24px;
+  bottom: 76px;
   z-index: 300;
   display: flex;
   flex-direction: column;
@@ -1130,7 +1132,8 @@ body {
 
 @media (max-width: 640px) {
   .toast-stack {
-    top: 14px;
+    top: auto;
+    bottom: 20px;
     left: 16px;
     right: 16px;
     align-items: center;
@@ -1140,5 +1143,242 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .toast-item {
     animation: none;
+  }
+}
+
+/* ==========================================================================
+   阶段三：管理模式、拖拽排序、语言选择与导入导出面板
+   ========================================================================== */
+.theme-toggle-btn.is-active {
+  color: var(--accent-fg);
+  background: var(--accent-primary);
+  border-color: transparent;
+  box-shadow: 0 2px 10px var(--accent-glow);
+}
+
+.bookmark-card--editing {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  cursor: default;
+  border-style: dashed;
+  border-color: var(--border-hover);
+}
+
+.bookmark-card--editing:hover {
+  transform: none;
+}
+
+.bookmark-card--editing.is-dragging {
+  opacity: 0.45;
+  transform: scale(0.98);
+}
+
+.bookmark-card--editing.is-drag-over {
+  border-style: solid;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--accent-light), var(--shadow-md);
+}
+
+.bookmark-card-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bookmark-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 28px;
+  color: var(--text-faint);
+  cursor: grab;
+  flex-shrink: 0;
+  touch-action: none;
+  transition: color var(--transition-fast);
+}
+
+.bookmark-drag-handle:hover {
+  color: var(--accent-primary);
+}
+
+.bookmark-drag-handle:active {
+  cursor: grabbing;
+}
+
+.bookmark-private-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 5px;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--badge-text);
+  background: var(--badge-bg);
+  border-radius: 4px;
+  vertical-align: middle;
+}
+
+.bookmark-edit-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.category-inline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.card-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--transition-fast), border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.card-action-btn:hover:not(:disabled) {
+  color: var(--accent-primary);
+  border-color: var(--border-hover);
+  background: var(--accent-light);
+}
+
+.card-action-btn.is-pinned {
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.card-action-btn--danger:hover:not(:disabled) {
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.card-action-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* 设置弹窗语言选择与导入导出区 */
+.setting-select {
+  width: auto;
+  min-width: 132px;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 0.84rem;
+  flex-shrink: 0;
+}
+
+.transfer-section {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.transfer-section-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.transfer-export-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.transfer-btn {
+  width: 100%;
+  height: 36px;
+  font-size: 0.84rem;
+}
+
+.transfer-import-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.transfer-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.transfer-warning {
+  font-size: 0.78rem;
+  color: #f59e0b;
+  line-height: 1.4;
+}
+
+.transfer-upload-btn {
+  width: 100%;
+  height: 38px;
+  font-size: 0.84rem;
+  border-style: dashed;
+  border-color: var(--border-hover);
+  color: var(--accent-primary);
+}
+
+.transfer-upload-btn:hover:not(:disabled) {
+  background: var(--accent-light);
+}
+
+/* 移动端管理模式：切换为单列卡片与更大触控热区 */
+@media (max-width: 640px) {
+  .cards-grid:has(.bookmark-card--editing) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .card-action-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .bookmark-edit-actions {
+    gap: 6px;
+  }
+
+  .bookmark-card--editing .bookmark-desc {
+    display: block;
+  }
+
+  .transfer-mode-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .setting-item:has(.setting-select) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .setting-select {
+    width: 100%;
   }
 }

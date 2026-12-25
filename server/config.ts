@@ -10,11 +10,14 @@ export interface FooterLink {
   href: string;
 }
 
+export type LocaleSetting = 'auto' | 'zh-CN' | 'en';
+
 export interface SiteConfig {
   title: string;
   subtitle: string;
   publicSubtitle: string;
   description: string;
+  defaultLocale: LocaleSetting;
   footerCopyright: string;
   footerCopyrightUrl: string;
   footerLinks: FooterLink[];
@@ -72,16 +75,23 @@ export function parseFooterLinks(raw?: string): FooterLink[] {
     .filter((item): item is FooterLink => item !== null);
 }
 
+export function parseDefaultLocale(raw?: string): LocaleSetting {
+  const value = raw?.trim().toLowerCase();
+  if (value === 'zh-cn' || value === 'zh') return 'zh-CN';
+  if (value === 'en' || value === 'en-us' || value === 'en-gb') return 'en';
+  return 'auto';
+}
+
 /**
  * 读取面向前端展示的站点配置（不含任何密钥信息）
+ * subtitle / publicSubtitle / description 未通过环境变量显式指定时返回空串，由前端按语言回退默认值
  */
 export function getSiteConfig(): SiteConfig {
   const title = process.env.SITE_TITLE?.trim() || 'TickNav';
-  const subtitle = process.env.SITE_SUBTITLE?.trim() || '轻量 · 极速';
-  const publicSubtitle = process.env.SITE_PUBLIC_SUBTITLE?.trim() || '公共精选';
-  const description =
-    process.env.SITE_DESCRIPTION?.trim() ||
-    `${title} — 基于 Node 22 与 SQLite 的极简高速自托管导航站，本地缓存秒开，实时在线管理。`;
+  const subtitle = process.env.SITE_SUBTITLE?.trim() || '';
+  const publicSubtitle = process.env.SITE_PUBLIC_SUBTITLE?.trim() || '';
+  const description = process.env.SITE_DESCRIPTION?.trim() || '';
+  const defaultLocale = parseDefaultLocale(process.env.DEFAULT_LOCALE);
   const footerCopyright = process.env.FOOTER_COPYRIGHT?.trim() || '';
   const rawCopyrightUrl = process.env.FOOTER_COPYRIGHT_URL?.trim() || '';
   const footerCopyrightUrl = isSafeHttpUrl(rawCopyrightUrl) ? rawCopyrightUrl : '';
@@ -92,6 +102,7 @@ export function getSiteConfig(): SiteConfig {
     subtitle,
     publicSubtitle,
     description,
+    defaultLocale,
     footerCopyright,
     footerCopyrightUrl,
     footerLinks,

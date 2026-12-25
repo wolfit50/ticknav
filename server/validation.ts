@@ -40,3 +40,41 @@ export function escapeHtml(input: string): string {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+
+/**
+ * 反转义常见 HTML 实体，用于解析浏览器导出的 Netscape HTML 书签文件
+ */
+export function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#([0-9]+);/g, (_, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+/**
+ * 归一化 URL 用于合并导入去重（忽略大小写域名、末尾多余斜杠与空查询）
+ */
+export function normalizeUrlForDedup(raw: string): string {
+  const trimmed = raw.trim();
+  try {
+    const u = new URL(trimmed);
+    const protocol = u.protocol.toLowerCase();
+    const host = u.hostname.toLowerCase();
+    const defaultPort = (protocol === 'http:' && u.port === '80') || (protocol === 'https:' && u.port === '443');
+    const port = u.port && !defaultPort ? `:${u.port}` : '';
+    const pathname = u.pathname.length > 1 ? u.pathname.replace(/\/+$/, '') : u.pathname;
+    return `${protocol}//${host}${port}${pathname}${u.search}${u.hash}`;
+  } catch {
+    return trimmed.toLowerCase().replace(/\/+$/, '');
+  }
+}

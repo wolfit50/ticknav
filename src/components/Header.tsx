@@ -1,48 +1,57 @@
 import React from 'react';
 import { BrandLogo } from './Icons';
-import type { SiteConfig, ThemeMode } from '../types';
+import type { TranslateFn } from '../i18n';
+import type { ThemeMode } from '../types';
 
 interface HeaderProps {
-  site: SiteConfig;
+  title: string;
+  subtitle: string;
   authenticated: boolean;
+  editMode: boolean;
   keyword: string;
   onKeywordChange: (val: string) => void;
   filterInputRef: React.RefObject<HTMLInputElement | null>;
   themeMode: ThemeMode;
   onCycleTheme: () => void;
+  onToggleEditMode: () => void;
   onOpenCreate: () => void;
   onOpenSettings: () => void;
   onOpenUnlock: () => void;
   onLogout: () => void;
+  t: TranslateFn;
 }
 
 export const Header: React.FC<HeaderProps> = ({
-  site,
+  title,
+  subtitle,
   authenticated,
+  editMode,
   keyword,
   onKeywordChange,
   filterInputRef,
   themeMode,
   onCycleTheme,
+  onToggleEditMode,
   onOpenCreate,
   onOpenSettings,
   onOpenUnlock,
   onLogout,
+  t,
 }) => {
   const themeTooltip =
     themeMode === 'dark'
-      ? '深色模式（点击切换到浅色）'
+      ? t('header.themeDark')
       : themeMode === 'light'
-        ? '浅色模式（点击跟随系统）'
-        : '跟随系统（点击切换到深色）';
+        ? t('header.themeLight')
+        : t('header.themeSystem');
 
   return (
     <header className="site-header">
       <div className="brand-wrapper">
         <BrandLogo />
         <div>
-          <h1 className="brand-title">{site.title}</h1>
-          <span className="brand-subtitle">{authenticated ? site.subtitle : site.publicSubtitle}</span>
+          <h1 className="brand-title">{title}</h1>
+          <span className="brand-subtitle">{subtitle}</span>
         </div>
       </div>
 
@@ -54,20 +63,22 @@ export const Header: React.FC<HeaderProps> = ({
           </svg>
           <input
             ref={filterInputRef}
+            id="quick-filter-input"
+            name="q"
             type="text"
             className="quick-filter-input"
-            placeholder="即时过滤..."
+            placeholder={t('header.searchPlaceholder')}
             value={keyword}
             onChange={(e) => onKeywordChange(e.target.value)}
             autoComplete="off"
             spellCheck={false}
-            aria-label="实时过滤书签"
+            aria-label={t('header.searchAriaLabel')}
           />
           {keyword ? (
             <button
               type="button"
               className="quick-filter-clear-btn"
-              aria-label="清空过滤输入"
+              aria-label={t('header.clearSearch')}
               onClick={() => {
                 onKeywordChange('');
                 filterInputRef.current?.focus();
@@ -79,23 +90,39 @@ export const Header: React.FC<HeaderProps> = ({
               </svg>
             </button>
           ) : (
-            <kbd className="quick-filter-shortcut" title="按 / 键快速聚焦">/</kbd>
+            <kbd className="quick-filter-shortcut" title={t('header.searchShortcutHint')}>/</kbd>
           )}
         </div>
 
         {authenticated && (
-          <button
-            type="button"
-            className="theme-toggle-btn"
-            onClick={onOpenCreate}
-            aria-label="添加新书签"
-            title="添加新书签 (N)"
-          >
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-          </button>
+          <>
+            <button
+              type="button"
+              className={`theme-toggle-btn ${editMode ? 'is-active' : ''}`}
+              onClick={onToggleEditMode}
+              aria-label={editMode ? t('header.editModeOn') : t('header.editMode')}
+              aria-pressed={editMode}
+              title={editMode ? t('header.editModeOn') : t('header.editModeOff')}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              className="theme-toggle-btn"
+              onClick={onOpenCreate}
+              aria-label={t('header.addBookmark')}
+              title={t('header.addBookmarkTitle')}
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </button>
+          </>
         )}
 
         <button
@@ -127,8 +154,8 @@ export const Header: React.FC<HeaderProps> = ({
           type="button"
           className="theme-toggle-btn"
           onClick={onOpenSettings}
-          aria-label="偏好设置"
-          title="偏好设置 (S)"
+          aria-label={t('header.settings')}
+          title={t('header.settingsTitle')}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="3" />
@@ -141,8 +168,8 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             className="theme-toggle-btn"
             onClick={onLogout}
-            aria-label="锁定并退出"
-            title="锁定并退出"
+            aria-label={t('header.logout')}
+            title={t('header.logout')}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
@@ -154,8 +181,8 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             className="theme-toggle-btn"
             onClick={onOpenUnlock}
-            aria-label="解锁私密书签"
-            title="解锁私密书签 (L)"
+            aria-label={t('header.unlock')}
+            title={t('header.unlockTitle')}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />

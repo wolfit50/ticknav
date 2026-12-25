@@ -1,4 +1,25 @@
-import type { Bookmark, BookmarkFormPayload, Category, NavPayload } from './types';
+import type {
+  Bookmark,
+  BookmarkFormPayload,
+  BookmarkReorderItem,
+  Category,
+  ImportFormat,
+  ImportMode,
+  ImportStats,
+  NavPayload,
+} from './types';
+
+export class ApiError extends Error {
+  code?: string;
+  status: number;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -11,7 +32,8 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error((data as { error?: string }).error || `请求失败 (${res.status})`);
+    const errPayload = data as { error?: string; code?: string };
+    throw new ApiError(errPayload.error || `HTTP ${res.status}`, res.status, errPayload.code);
   }
   return data as T;
 }
@@ -36,6 +58,11 @@ export const navApi = {
     request<{ ok: boolean; bookmark: Bookmark }>(`/api/bookmarks/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
+    }),
+  reorderBookmarks: (items: BookmarkReorderItem[]) =>
+    request<{ ok: boolean; updated: number }>('/api/bookmarks/reorder', {
+      method: 'PATCH',
+      body: JSON.stringify({ items }),
     }),
   togglePin: (id: number) =>
     request<{ ok: boolean; bookmark: Bookmark }>(`/api/bookmarks/${id}/pin`, {
@@ -63,5 +90,29 @@ export const navApi = {
   deleteCategory: (id: string) =>
     request<{ ok: boolean; id: string }>(`/api/categories/${encodeURIComponent(id)}`, {
       method: 'DELETE',
+    }),
+  exportData: async (format: 'json' | 'markdown') => {
+    const res = await fetch(`/api/transfer/export?format=${format}`, {
+      credentials: 'same-origin',
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({})) as { error?: string; code?: string };
+      throw new ApiError(data.error || `HTTP ${res.status}`, res.status, data.code);
+    }
+    const blob = await res.blob();
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = disposition.match(/filename="([^"]+)"/);
+    const filename = match?.[1] || `ticknav-backup.${format === 'markdown' ? 'md' : 'json'}`;
+    return { blob, filename };
+  },
+  importData: (payload: {
+    format: ImportFormat;
+    content: string;
+    mode: ImportMode;
+    defaultPublic?: boolean;
+  }) =>
+    request<{ ok: boolean; stats: ImportStats }>('/api/transfer/import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
 };

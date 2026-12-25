@@ -9,11 +9,11 @@ import { isAuthenticated } from '../auth.js';
 export const categoryRoutes = new Hono();
 
 categoryRoutes.post('/', async (c) => {
-  if (!isAuthenticated(c)) return c.json({ error: '请先解锁私密模式' }, 401);
+  if (!isAuthenticated(c)) return c.json({ error: '请先解锁私密模式', code: 'UNAUTHORIZED' }, 401);
 
   const body = await c.req.json<{ title?: string; icon?: string }>().catch(() => null);
   const title = body?.title?.trim();
-  if (!title) return c.json({ error: '分类名称不能为空' }, 400);
+  if (!title) return c.json({ error: '分类名称不能为空', code: 'BAD_REQUEST' }, 400);
 
   const db = getDb();
   const maxOrder = db.prepare('SELECT COALESCE(MAX(sort_order), 0) as m FROM categories').get() as { m: number };
@@ -26,16 +26,16 @@ categoryRoutes.post('/', async (c) => {
 });
 
 categoryRoutes.put('/:id', async (c) => {
-  if (!isAuthenticated(c)) return c.json({ error: '请先解锁私密模式' }, 401);
+  if (!isAuthenticated(c)) return c.json({ error: '请先解锁私密模式', code: 'UNAUTHORIZED' }, 401);
 
   const id = c.req.param('id').trim();
   const body = await c.req.json<{ title?: string; icon?: string }>().catch(() => null);
   const title = body?.title?.trim();
-  if (!id || !title) return c.json({ error: '分类名称不能为空' }, 400);
+  if (!id || !title) return c.json({ error: '分类名称不能为空', code: 'BAD_REQUEST' }, 400);
 
   const db = getDb();
   const existing = db.prepare('SELECT * FROM categories WHERE id = ?').get(id) as unknown as CategoryRow | undefined;
-  if (!existing) return c.json({ error: '分类不存在' }, 404);
+  if (!existing) return c.json({ error: '分类不存在', code: 'NOT_FOUND' }, 404);
 
   const nextIcon = body?.icon?.trim() || existing.icon || 'folder';
   db.prepare('UPDATE categories SET title = ?, icon = ? WHERE id = ?').run(title, nextIcon, id);
@@ -43,13 +43,13 @@ categoryRoutes.put('/:id', async (c) => {
 });
 
 categoryRoutes.patch('/:id/move', async (c) => {
-  if (!isAuthenticated(c)) return c.json({ error: '请先解锁私密模式' }, 401);
+  if (!isAuthenticated(c)) return c.json({ error: '请先解锁私密模式', code: 'UNAUTHORIZED' }, 401);
 
   const id = c.req.param('id').trim();
   const body = await c.req.json<{ direction?: 'up' | 'down' }>().catch(() => null);
   const dir = body?.direction;
   if (!id || (dir !== 'up' && dir !== 'down')) {
-    return c.json({ error: '无效的移动方向' }, 400);
+    return c.json({ error: '无效的移动方向', code: 'BAD_REQUEST' }, 400);
   }
 
   const db = getDb();
@@ -58,7 +58,7 @@ categoryRoutes.patch('/:id/move', async (c) => {
     .all() as unknown as CategoryRow[];
 
   const idx = all.findIndex((cat) => cat.id === id);
-  if (idx === -1) return c.json({ error: '分类不存在' }, 404);
+  if (idx === -1) return c.json({ error: '分类不存在', code: 'NOT_FOUND' }, 404);
 
   const targetIdx = dir === 'up' ? idx - 1 : idx + 1;
   if (targetIdx < 0 || targetIdx >= all.length) {
@@ -82,15 +82,15 @@ categoryRoutes.patch('/:id/move', async (c) => {
 });
 
 categoryRoutes.delete('/:id', (c) => {
-  if (!isAuthenticated(c)) return c.json({ error: '请先解锁私密模式' }, 401);
+  if (!isAuthenticated(c)) return c.json({ error: '请先解锁私密模式', code: 'UNAUTHORIZED' }, 401);
 
   const id = c.req.param('id').trim();
-  if (!id) return c.json({ error: '无效的分类 ID' }, 400);
+  if (!id) return c.json({ error: '无效的分类 ID', code: 'BAD_REQUEST' }, 400);
 
   const db = getDb();
   const cnt = db.prepare('SELECT COUNT(*) as c FROM bookmarks WHERE category_id = ?').get(id) as { c: number };
   if (cnt.c > 0) {
-    return c.json({ error: `该分类下仍有 ${cnt.c} 个书签，请先移走或删除后再删分类` }, 400);
+    return c.json({ error: `该分类下仍有 ${cnt.c} 个书签，请先移走或删除后再删分类`, code: 'CATEGORY_NOT_EMPTY' }, 400);
   }
 
   db.prepare('DELETE FROM categories WHERE id = ?').run(id);

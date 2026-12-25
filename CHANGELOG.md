@@ -4,6 +4,19 @@ All notable changes to **TickNav** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-25
+
+### Added
+- **Import & Export**: Zero-dependency bookmark transfer supporting browser Netscape HTML (Chrome / Edge / Firefox / Safari), TickNav JSON backups, and round-trippable Markdown with merge deduplication or full replace mode (single SQLite transaction, 5 MB limit).
+- **Edit Mode (Mobile & Desktop)**: Toggleable Edit Mode in the header when unlocked, exposing touch-friendly inline buttons for reordering, pinning, editing, and deleting bookmarks and categories without cluttering browse view.
+- **Bookmark Reordering**: Native HTML5 drag-and-drop (supporting cross-subgroup and cross-category moves) plus inline up/down arrow buttons backed by `PATCH /api/bookmarks/reorder`.
+- **Bilingual i18n (`zh-CN` / `en`)**: Type-safe zero-dependency localization with `auto` browser detection, instant switching inside Preferences, `DEFAULT_LOCALE` env var, and localized backend error code mapping.
+- **README Screenshots**: Added desktop dark/light, Preferences/import-export, and mobile browse/edit previews under `docs/screenshots/`.
+
+### Changed
+- **Node 24 LTS & Modern Toolchain**: Upgraded runtime requirement to `Node.js >= 24.15.0` (removing `--no-warnings=ExperimentalWarning`), Docker base image to `node:24-alpine`, and updated core dependencies (`hono@5`, `vite@8`, `@vitejs/plugin-react@6`, `esbuild@0.28`, `typescript@7`, `@types/node@24`).
+- **Mobile & Toast UX Fixes**: Fixed mobile full-width search input pill cascade order, moved toasts to bottom-right (desktop) / bottom-center (mobile) to avoid header overlap, and added subtle modal scrollbars and accessibility attributes.
+
 ## [1.0.0] - 2026-12-25
 
 ### Added

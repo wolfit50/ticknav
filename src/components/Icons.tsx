@@ -1,18 +1,19 @@
 import React from 'react';
+import type { MessageKey, TranslateFn } from '../i18n';
 
-export const CATEGORY_ICON_OPTIONS: { key: string; label: string }[] = [
-  { key: 'star', label: '常用' },
-  { key: 'server', label: '自建服务' },
-  { key: 'cpu', label: '智能硬件' },
-  { key: 'sparkles', label: 'AI 灵感' },
-  { key: 'code', label: '开发编程' },
-  { key: 'image', label: '视觉设计' },
-  { key: 'film', label: '影音娱乐' },
-  { key: 'book-open', label: '学习阅读' },
-  { key: 'grid', label: '效率工具' },
-  { key: 'globe', label: '网络探索' },
-  { key: 'bookmark', label: '收藏夹' },
-  { key: 'folder', label: '默认分组' },
+export const CATEGORY_ICON_OPTIONS: { key: string; labelKey: MessageKey }[] = [
+  { key: 'star', labelKey: 'icon.star' },
+  { key: 'server', labelKey: 'icon.server' },
+  { key: 'cpu', labelKey: 'icon.cpu' },
+  { key: 'sparkles', labelKey: 'icon.sparkles' },
+  { key: 'code', labelKey: 'icon.code' },
+  { key: 'image', labelKey: 'icon.image' },
+  { key: 'film', labelKey: 'icon.film' },
+  { key: 'book-open', labelKey: 'icon.book-open' },
+  { key: 'grid', labelKey: 'icon.grid' },
+  { key: 'globe', labelKey: 'icon.globe' },
+  { key: 'bookmark', labelKey: 'icon.bookmark' },
+  { key: 'folder', labelKey: 'icon.folder' },
 ];
 
 export const CategoryIcon: React.FC<{ name?: string; size?: number }> = ({ name = 'folder', size = 18 }) => {
@@ -56,20 +57,27 @@ export const CategoryIcon: React.FC<{ name?: string; size?: number }> = ({ name 
   }
 };
 
-export const IconPickerGrid: React.FC<{ value: string; onChange: (icon: string) => void }> = ({ value, onChange }) => (
+export const IconPickerGrid: React.FC<{
+  value: string;
+  onChange: (icon: string) => void;
+  t: TranslateFn;
+}> = ({ value, onChange, t }) => (
   <div className="icon-picker-grid">
-    {CATEGORY_ICON_OPTIONS.map((opt) => (
-      <button
-        key={opt.key}
-        type="button"
-        className={`icon-picker-btn ${value === opt.key ? 'active' : ''}`}
-        title={opt.label}
-        aria-label={opt.label}
-        onClick={() => onChange(opt.key)}
-      >
-        <CategoryIcon name={opt.key} size={16} />
-      </button>
-    ))}
+    {CATEGORY_ICON_OPTIONS.map((opt) => {
+      const label = t(opt.labelKey);
+      return (
+        <button
+          key={opt.key}
+          type="button"
+          className={`icon-picker-btn ${value === opt.key ? 'active' : ''}`}
+          title={label}
+          aria-label={label}
+          onClick={() => onChange(opt.key)}
+        >
+          <CategoryIcon name={opt.key} size={16} />
+        </button>
+      );
+    })}
   </div>
 );
 

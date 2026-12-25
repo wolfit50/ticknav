@@ -1,4 +1,5 @@
 import React from 'react';
+import type { TranslateFn } from '../i18n';
 import type { Bookmark, Category } from '../types';
 
 export interface BookmarkCtxState {
@@ -23,7 +24,8 @@ export const BookmarkContextMenu: React.FC<{
   onTogglePin: (item: Bookmark) => void;
   onEdit: (item: Bookmark) => void;
   onDelete: (item: Bookmark) => void;
-}> = ({ state, onClose, onCopyUrl, onTogglePin, onEdit, onDelete }) => {
+  t: TranslateFn;
+}> = ({ state, onClose, onCopyUrl, onTogglePin, onEdit, onDelete, t }) => {
   if (!state) return null;
 
   return (
@@ -47,7 +49,7 @@ export const BookmarkContextMenu: React.FC<{
           <polyline points="15 3 21 3 21 9" />
           <line x1="10" y1="14" x2="21" y2="3" />
         </svg>
-        <span>在新标签页打开</span>
+        <span>{t('bookmark.openNewTab')}</span>
       </button>
       <button
         type="button"
@@ -61,7 +63,7 @@ export const BookmarkContextMenu: React.FC<{
           <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
           <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
         </svg>
-        <span>复制网址</span>
+        <span>{t('bookmark.copyUrl')}</span>
       </button>
       <div className="context-menu-divider" />
       <button
@@ -76,7 +78,7 @@ export const BookmarkContextMenu: React.FC<{
         <svg width="15" height="15" viewBox="0 0 24 24" fill={state.item.isPinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
         </svg>
-        <span>{state.item.isPinned ? '取消置顶' : '置顶常用'}</span>
+        <span>{state.item.isPinned ? t('bookmark.unpin') : t('bookmark.pin')}</span>
       </button>
       <button
         type="button"
@@ -91,7 +93,7 @@ export const BookmarkContextMenu: React.FC<{
           <path d="M12 20h9" />
           <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
         </svg>
-        <span>编辑书签</span>
+        <span>{t('bookmark.edit')}</span>
       </button>
       <button
         type="button"
@@ -106,7 +108,7 @@ export const BookmarkContextMenu: React.FC<{
           <polyline points="3 6 5 6 21 6" />
           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
         </svg>
-        <span>删除书签</span>
+        <span>{t('bookmark.delete')}</span>
       </button>
     </div>
   );
@@ -118,7 +120,8 @@ export const CategoryContextMenu: React.FC<{
   onEdit: (cat: Category) => void;
   onMove: (cat: Category, dir: 'up' | 'down') => void;
   onDelete: (cat: Category) => void;
-}> = ({ state, onClose, onEdit, onMove, onDelete }) => {
+  t: TranslateFn;
+}> = ({ state, onClose, onEdit, onMove, onDelete, t }) => {
   if (!state) return null;
 
   return (
@@ -127,7 +130,7 @@ export const CategoryContextMenu: React.FC<{
       style={{ left: state.x, top: state.y }}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="context-menu-title">分类：{state.cat.title}</div>
+      <div className="context-menu-title">{t('category.menuTitle', { title: state.cat.title })}</div>
       <div className="context-menu-divider" />
       <button
         type="button"
@@ -142,7 +145,7 @@ export const CategoryContextMenu: React.FC<{
           <path d="M12 20h9" />
           <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
         </svg>
-        <span>编辑分类</span>
+        <span>{t('category.edit')}</span>
       </button>
       {state.idx > 0 && (
         <button
@@ -157,7 +160,7 @@ export const CategoryContextMenu: React.FC<{
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <polyline points="18 15 12 9 6 15" />
           </svg>
-          <span>上移分类</span>
+          <span>{t('category.moveUp')}</span>
         </button>
       )}
       {state.idx < state.total - 1 && (
@@ -173,7 +176,7 @@ export const CategoryContextMenu: React.FC<{
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <polyline points="6 9 12 15 18 9" />
           </svg>
-          <span>下移分类</span>
+          <span>{t('category.moveDown')}</span>
         </button>
       )}
       <div className="context-menu-divider" />
@@ -182,7 +185,7 @@ export const CategoryContextMenu: React.FC<{
         className="context-menu-item context-menu-item-danger"
         disabled={state.count > 0}
         style={state.count > 0 ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
-        title={state.count > 0 ? '请先移走或删除该分类下的书签' : '删除空分类'}
+        title={state.count > 0 ? t('category.deleteNonEmptyHint') : t('category.deleteEmpty')}
         onClick={() => {
           if (state.count > 0) return;
           const c = state.cat;
@@ -194,7 +197,7 @@ export const CategoryContextMenu: React.FC<{
           <polyline points="3 6 5 6 21 6" />
           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
         </svg>
-        <span>{state.count > 0 ? '删除分类（非空）' : '删除空分类'}</span>
+        <span>{state.count > 0 ? t('category.deleteNonEmpty') : t('category.deleteEmpty')}</span>
       </button>
     </div>
   );

@@ -1,7 +1,7 @@
 {
   "name": "ticknav",
-  "version": "1.0.0",
-  "description": "An ultra-lightweight, self-hosted bookmark startpage powered by Node 22 SQLite, Hono, and React.",
+  "version": "1.1.0",
+  "description": "An ultra-lightweight, self-hosted bookmark startpage powered by Node 24 SQLite, Hono, and React.",
   "license": "MIT",
   "type": "module",
   "author": "wolfit50",
@@ -24,34 +24,34 @@
     "docker"
   ],
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=24.15.0"
   },
   "scripts": {
-    "dev:server": "tsx watch --no-warnings=ExperimentalWarning server/index.ts",
+    "dev:server": "tsx watch server/index.ts",
     "dev:web": "vite",
     "dev": "node scripts/dev.mjs",
     "build:web": "vite build",
     "build:server": "node scripts/build-server.mjs",
     "build": "npm run build:web && npm run build:server",
     "typecheck": "tsc --noEmit",
-    "test": "node --no-warnings=ExperimentalWarning --import tsx --test tests/*.test.ts",
-    "start": "node --no-warnings=ExperimentalWarning --max-old-space-size=96 dist/server.mjs",
-    "seed": "tsx --no-warnings=ExperimentalWarning server/import-md.ts"
+    "test": "node --import tsx --test tests/*.test.ts",
+    "start": "node --max-old-space-size=96 dist/server.mjs",
+    "seed": "tsx server/import-md.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.2.0",
-    "hono": "^4.7.7",
+    "hono": "^5.0.5",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
-    "@types/node": "^22.15.0",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
-    "@vitejs/plugin-react": "^4.4.1",
-    "esbuild": "^0.25.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "esbuild": "^0.28.2",
     "tsx": "^4.19.3",
-    "typescript": "^5.8.3",
-    "vite": "^6.3.5"
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
   }
 }

@@ -8,12 +8,23 @@ const DEFAULT_SETTINGS: UserSettings = {
   openInNewTab: true,
   showPinned: true,
   themeMode: 'dark',
+  locale: 'auto',
 };
 
 function readSettings(): UserSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<UserSettings>;
+      return {
+        ...DEFAULT_SETTINGS,
+        ...parsed,
+        locale:
+          parsed.locale === 'zh-CN' || parsed.locale === 'en' || parsed.locale === 'auto'
+            ? parsed.locale
+            : 'auto',
+      };
+    }
   } catch {}
   return { ...DEFAULT_SETTINGS };
 }

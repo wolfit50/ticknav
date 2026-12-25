@@ -4,7 +4,7 @@ Thank you for your interest in contributing to **TickNav**!
 
 ## Development Setup
 
-1. Ensure you have **Node.js >= 22.13.0** installed.
+1. Ensure you have **Node.js >= 24.15.0** installed.
 2. Fork the repository and clone your fork locally.
 3. Install dependencies and start the dev servers:
 
@@ -16,7 +16,7 @@ npm run dev
 
 ## Guidelines
 
-- Keep the codebase minimal, dependency-light, and fast (avoid adding heavy libraries when standard Web APIs or Node 22 built-ins suffice).
+- Keep the codebase minimal, dependency-light, and fast (avoid adding heavy libraries when standard Web APIs or Node 24 built-ins suffice).
 - Use UTF-8 (without BOM) for all source files.
 - Follow TypeScript strict mode (`npm run typecheck` must pass cleanly).
 - Add or update tests in `tests/` when changing backend logic, authentication, or validation rules.

@@ -1,12 +1,14 @@
 import React from 'react';
+import type { TranslateFn } from '../i18n';
 import type { SiteConfig } from '../types';
 
 interface FooterProps {
   site: SiteConfig;
   onOpenAbout: () => void;
+  t: TranslateFn;
 }
 
-export const Footer: React.FC<FooterProps> = ({ site, onOpenAbout }) => {
+export const Footer: React.FC<FooterProps> = ({ site, onOpenAbout, t }) => {
   const year = new Date().getFullYear();
   const copyrightLabel = site.footerCopyright || `© ${year} ${site.title}`;
 
@@ -27,9 +29,9 @@ export const Footer: React.FC<FooterProps> = ({ site, onOpenAbout }) => {
         )}
       </div>
 
-      <nav className="site-footer-links" aria-label="页脚链接">
+      <nav className="site-footer-links" aria-label={t('footer.linksAriaLabel')}>
         <button type="button" className="site-footer-link" onClick={onOpenAbout}>
-          关于
+          {t('footer.about')}
         </button>
         {site.footerLinks.map((link) => (
           <a

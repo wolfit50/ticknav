@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { navApi } from './api';
 import { useToast } from './hooks/useToast';
 import { useSettings } from './hooks/useSettings';
+import { createTranslator, resolveLocale, translateApiError } from './i18n';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { BookmarkCard } from './components/BookmarkCard';
@@ -9,15 +10,25 @@ import { CategoryIcon } from './components/Icons';
 import { BookmarkContextMenu, CategoryContextMenu, type BookmarkCtxState, type CategoryCtxState } from './components/ContextMenus';
 import { UnlockModal, BookmarkEditModal, DeleteConfirmModal, CategoryEditModal, SettingsModal, AboutModal } from './components/Modals';
 import { ToastStack } from './components/ToastStack';
-import type { Bookmark, BookmarkFormPayload, Category, NavPayload, SiteConfig } from './types';
+import type {
+  Bookmark,
+  BookmarkFormPayload,
+  BookmarkReorderItem,
+  Category,
+  ImportFormat,
+  ImportMode,
+  NavPayload,
+  SiteConfig,
+} from './types';
 
 const CACHE_KEY = 'ticknav_snapshot_v1';
 
 const DEFAULT_SITE_CONFIG: SiteConfig = {
   title: 'TickNav',
-  subtitle: '轻量 · 极速',
-  publicSubtitle: '公共精选',
-  description: 'TickNav — 基于 Node 22 与 SQLite 的极简高速自托管导航站，本地缓存秒开，实时在线管理。',
+  subtitle: '',
+  publicSubtitle: '',
+  description: '',
+  defaultLocale: 'auto',
   footerCopyright: '',
   footerCopyrightUrl: '',
   footerLinks: [{ label: 'GitHub', href: 'https://github.com/wolfit50/ticknav' }],
@@ -42,9 +53,25 @@ export const App: React.FC = () => {
   const { settings, setSettings, cycleTheme } = useSettings();
   const { toasts, showToast, dismissToast } = useToast();
 
+  const resolvedLocale = useMemo(
+    () => resolveLocale(settings.locale, site.defaultLocale),
+    [settings.locale, site.defaultLocale]
+  );
+  const t = useMemo(() => createTranslator(resolvedLocale), [resolvedLocale]);
+
+  const effectiveSubtitle = site.subtitle || t('site.defaultSubtitle');
+  const effectivePublicSubtitle = site.publicSubtitle || t('site.defaultPublicSubtitle');
+  const effectiveDescription = site.description || t('site.defaultDescription', { title: site.title });
+
   const [keyword, setKeyword] = useState<string>('');
   const [activeCatId, setActiveCatId] = useState<string>('');
   const [showBackTop, setShowBackTop] = useState<boolean>(false);
+  const [editMode, setEditMode] = useState<boolean>(false);
+  const [importing, setImporting] = useState<boolean>(false);
+
+  // 拖拽状态
+  const [draggingId, setDraggingId] = useState<number | null>(null);
+  const [dragOverId, setDragOverId] = useState<number | null>(null);
 
   // 弹窗与右键菜单状态
   const [unlockOpen, setUnlockOpen] = useState(false);
@@ -81,11 +108,18 @@ export const App: React.FC = () => {
 
   const filterInputRef = useRef<HTMLInputElement>(null);
   const categoryNavRef = useRef<HTMLElement>(null);
+  const tRef = useRef(t);
+  tRef.current = t;
+
+  useEffect(() => {
+    document.documentElement.lang = resolvedLocale;
+  }, [resolvedLocale]);
 
   const refreshNav = useCallback(async () => {
     try {
       const payload = await navApi.getNav();
       setAuthenticated(payload.authenticated);
+      if (!payload.authenticated) setEditMode(false);
       if (payload.site) setSite(payload.site);
       setCategories(payload.categories);
       setBookmarks(payload.bookmarks);
@@ -93,7 +127,7 @@ export const App: React.FC = () => {
         localStorage.setItem(CACHE_KEY, JSON.stringify(payload));
       } catch {}
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '数据加载失败', 'error');
+      showToast(translateApiError(err, tRef.current, 'toast.loadFailed'), 'error');
     } finally {
       setLoading(false);
     }
@@ -104,8 +138,8 @@ export const App: React.FC = () => {
   }, [refreshNav]);
 
   useEffect(() => {
-    document.title = authenticated ? site.title : `${site.title} - ${site.publicSubtitle}`;
-  }, [authenticated, site.title, site.publicSubtitle]);
+    document.title = authenticated ? site.title : `${site.title} - ${effectivePublicSubtitle}`;
+  }, [authenticated, site.title, effectivePublicSubtitle]);
 
   const openCreateModal = useCallback(() => {
     setEditingBookmark(null);
@@ -320,6 +354,14 @@ export const App: React.FC = () => {
     navEl.scrollTo({ left: clampedLeft, behavior: 'smooth' });
   }, [activeCatId, groupedCategories]);
 
+  const handleToggleEditMode = useCallback(() => {
+    setEditMode((prev) => {
+      const next = !prev;
+      showToast(next ? t('toast.editModeEnabled') : t('toast.editModeDisabled'), 'info');
+      return next;
+    });
+  }, [showToast, t]);
+
   const handleUnlockSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!passwordInput.trim() || unlocking) return;
@@ -330,9 +372,9 @@ export const App: React.FC = () => {
       setUnlockOpen(false);
       setPasswordInput('');
       await refreshNav();
-      showToast('已解锁私密书签与在线编辑', 'success');
+      showToast(t('toast.unlocked'), 'success');
     } catch (err) {
-      setUnlockError(err instanceof Error ? err.message : '密码验证失败');
+      setUnlockError(translateApiError(err, t, 'toast.passwordVerifyFailed'));
     } finally {
       setUnlocking(false);
     }
@@ -341,10 +383,11 @@ export const App: React.FC = () => {
   const handleLogout = async () => {
     try {
       await navApi.logout();
+      setEditMode(false);
       await refreshNav();
-      showToast('已锁定私密书签', 'info');
+      showToast(t('toast.locked'), 'info');
     } catch {
-      showToast('退出失败，请重试', 'error');
+      showToast(t('toast.logoutFailed'), 'error');
     }
   };
 
@@ -357,7 +400,7 @@ export const App: React.FC = () => {
       if (targetCategoryId === '__new__') {
         const name = newCategoryName.trim();
         if (!name) {
-          showToast('请输入新分类名称', 'error');
+          showToast(t('toast.newCategoryRequired'), 'error');
           setSaving(false);
           return;
         }
@@ -368,29 +411,29 @@ export const App: React.FC = () => {
       const payload: BookmarkFormPayload = { ...formState, categoryId: targetCategoryId };
       if (editingBookmark) {
         await navApi.updateBookmark(editingBookmark.id, payload);
-        showToast('书签已更新', 'success');
+        showToast(t('toast.bookmarkUpdated'), 'success');
       } else {
         await navApi.createBookmark(payload);
-        showToast('书签已添加', 'success');
+        showToast(t('toast.bookmarkCreated'), 'success');
       }
       setEditModalOpen(false);
       await refreshNav();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '保存失败', 'error');
+      showToast(translateApiError(err, t, 'toast.saveFailed'), 'error');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleTogglePin = async (item: Bookmark) => {
+  const handleTogglePin = useCallback(async (item: Bookmark) => {
     try {
       const res = await navApi.togglePin(item.id);
       setBookmarks((prev) => prev.map((b) => (b.id === item.id ? res.bookmark : b)));
-      showToast(res.bookmark.isPinned ? '已置顶' : '已取消置顶', 'success');
+      showToast(res.bookmark.isPinned ? t('toast.pinned') : t('toast.unpinned'), 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '操作失败', 'error');
+      showToast(translateApiError(err, t, 'toast.actionFailed'), 'error');
     }
-  };
+  }, [showToast, t]);
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -399,9 +442,9 @@ export const App: React.FC = () => {
     try {
       await navApi.deleteBookmark(target.id);
       setBookmarks((prev) => prev.filter((b) => b.id !== target.id));
-      showToast(`已删除「${target.title}」`, 'success');
+      showToast(t('toast.bookmarkDeleted', { title: target.title }), 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '删除失败', 'error');
+      showToast(translateApiError(err, t, 'toast.deleteFailed'), 'error');
     }
   };
 
@@ -412,9 +455,9 @@ export const App: React.FC = () => {
       await navApi.renameCategory(editCatTarget.id, editCatTitle.trim(), editCatIcon);
       setEditCatTarget(null);
       await refreshNav();
-      showToast('分类已更新', 'success');
+      showToast(t('toast.categoryUpdated'), 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '保存分类失败', 'error');
+      showToast(translateApiError(err, t, 'toast.saveFailed'), 'error');
     }
   };
 
@@ -422,9 +465,9 @@ export const App: React.FC = () => {
     try {
       await navApi.moveCategory(cat.id, dir);
       await refreshNav();
-      showToast(dir === 'up' ? '分类已上移' : '分类已下移', 'success');
+      showToast(dir === 'up' ? t('toast.categoryMovedUp') : t('toast.categoryMovedDown'), 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '调整顺序失败', 'error');
+      showToast(translateApiError(err, t, 'toast.moveFailed'), 'error');
     }
   };
 
@@ -432,11 +475,157 @@ export const App: React.FC = () => {
     try {
       await navApi.deleteCategory(cat.id);
       await refreshNav();
-      showToast(`已删除分类「${cat.title}」`, 'success');
+      showToast(t('toast.categoryDeleted', { title: cat.title }), 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '删除分类失败', 'error');
+      showToast(translateApiError(err, t, 'toast.deleteFailed'), 'error');
     }
   };
+
+  // 将某书签移动到目标位置（支持跨子分组/跨分类，乐观更新并在失败时回滚）
+  const persistBookmarkOrder = useCallback(async (sourceId: number, targetId: number) => {
+    if (sourceId === targetId) return;
+    const prevSnapshot = bookmarks;
+    const source = prevSnapshot.find((b) => b.id === sourceId);
+    const target = prevSnapshot.find((b) => b.id === targetId);
+    if (!source || !target) return;
+
+    const updatedSource: Bookmark = {
+      ...source,
+      categoryId: target.categoryId,
+      subCategory: target.subCategory,
+    };
+
+    const nextList = prevSnapshot.filter((b) => b.id !== sourceId);
+    const targetIdx = nextList.findIndex((b) => b.id === targetId);
+    const insertIdx = prevSnapshot.findIndex((b) => b.id === sourceId) < prevSnapshot.findIndex((b) => b.id === targetId)
+      ? targetIdx + 1
+      : targetIdx;
+    nextList.splice(insertIdx, 0, updatedSource);
+
+    // 重新计算受影响分类的 sortOrder（按分组顺序稳定编号）
+    const affectedCats = new Set([source.categoryId, target.categoryId]);
+    const orderMap = new Map<number, number>();
+    const reorderItems: BookmarkReorderItem[] = [];
+
+    for (const catId of affectedCats) {
+      const catItems = nextList.filter((b) => b.categoryId === catId);
+      catItems.forEach((bm, idx) => {
+        const nextOrder = idx + 1;
+        orderMap.set(bm.id, nextOrder);
+        reorderItems.push({
+          id: bm.id,
+          categoryId: bm.categoryId,
+          subCategory: bm.subCategory,
+          sortOrder: nextOrder,
+        });
+      });
+    }
+
+    const optimistic = nextList.map((b) =>
+      orderMap.has(b.id) ? { ...b, sortOrder: orderMap.get(b.id)! } : b
+    );
+    setBookmarks(optimistic);
+
+    try {
+      await navApi.reorderBookmarks(reorderItems);
+      showToast(t('toast.reorderSaved'), 'success');
+    } catch {
+      setBookmarks(prevSnapshot);
+      showToast(t('toast.reorderFailed'), 'error');
+    }
+  }, [bookmarks, showToast, t]);
+
+  const handleMoveBookmark = useCallback((item: Bookmark, direction: 'up' | 'down') => {
+    const groupItems = bookmarks.filter(
+      (b) => b.categoryId === item.categoryId && b.subCategory === item.subCategory
+    );
+    const idx = groupItems.findIndex((b) => b.id === item.id);
+    if (idx === -1) return;
+    const neighbor = direction === 'up' ? groupItems[idx - 1] : groupItems[idx + 1];
+    if (!neighbor) return;
+    void persistBookmarkOrder(item.id, neighbor.id);
+  }, [bookmarks, persistBookmarkOrder]);
+
+  const handleDragStart = useCallback((e: React.DragEvent, item: Bookmark) => {
+    setDraggingId(item.id);
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(item.id));
+    }
+  }, []);
+
+  const handleDragOver = useCallback((e: React.DragEvent, item: Bookmark) => {
+    e.preventDefault();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = 'move';
+    }
+    if (draggingId !== null && draggingId !== item.id) {
+      setDragOverId(item.id);
+    }
+  }, [draggingId]);
+
+  const handleDragLeave = useCallback(() => {
+    setDragOverId(null);
+  }, []);
+
+  const handleDrop = useCallback((e: React.DragEvent, target: Bookmark) => {
+    e.preventDefault();
+    const fallbackId = Number(e.dataTransfer?.getData('text/plain'));
+    const srcId = draggingId ?? (Number.isInteger(fallbackId) && fallbackId > 0 ? fallbackId : null);
+    setDraggingId(null);
+    setDragOverId(null);
+    if (srcId !== null && srcId !== target.id) {
+      void persistBookmarkOrder(srcId, target.id);
+    }
+  }, [draggingId, persistBookmarkOrder]);
+
+  const handleDragEnd = useCallback(() => {
+    setDraggingId(null);
+    setDragOverId(null);
+  }, []);
+
+  const handleExport = useCallback(async (format: 'json' | 'markdown') => {
+    try {
+      const { blob, filename } = await navApi.exportData(format);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      showToast(t('transfer.exportSuccess'), 'success');
+    } catch (err) {
+      showToast(translateApiError(err, t, 'toast.actionFailed'), 'error');
+    }
+  }, [showToast, t]);
+
+  const handleImport = useCallback(async (
+    format: ImportFormat,
+    content: string,
+    mode: ImportMode,
+    defaultPublic: boolean
+  ) => {
+    setImporting(true);
+    try {
+      const res = await navApi.importData({ format, content, mode, defaultPublic });
+      await refreshNav();
+      showToast(
+        t('transfer.importSuccess', {
+          cats: res.stats.categoriesAdded,
+          bms: res.stats.bookmarksAdded,
+          dups: res.stats.skippedDuplicates,
+          invalid: res.stats.skippedInvalid,
+        }),
+        'success'
+      );
+    } catch (err) {
+      showToast(translateApiError(err, t, 'toast.actionFailed'), 'error');
+    } finally {
+      setImporting(false);
+    }
+  }, [refreshNav, showToast, t]);
 
   const handleCardContextMenu = useCallback((e: React.MouseEvent, item: Bookmark) => {
     e.preventDefault();
@@ -460,13 +649,16 @@ export const App: React.FC = () => {
   return (
     <div className="app-container">
       <Header
-        site={site}
+        title={site.title}
+        subtitle={authenticated ? effectiveSubtitle : effectivePublicSubtitle}
         authenticated={authenticated}
+        editMode={editMode}
         keyword={keyword}
         onKeywordChange={setKeyword}
         filterInputRef={filterInputRef}
         themeMode={settings.themeMode}
         onCycleTheme={cycleTheme}
+        onToggleEditMode={handleToggleEditMode}
         onOpenCreate={openCreateModal}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenUnlock={() => {
@@ -475,6 +667,7 @@ export const App: React.FC = () => {
           setUnlockOpen(true);
         }}
         onLogout={handleLogout}
+        t={t}
       />
 
       {settings.showPinned && pinnedItems.length > 0 && (
@@ -487,7 +680,7 @@ export const App: React.FC = () => {
                   <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
                 </svg>
               </span>
-              <h2 className="category-title">置顶</h2>
+              <h2 className="category-title">{t('section.pinned')}</h2>
             </div>
           </div>
           <div className="cards-grid">
@@ -497,7 +690,13 @@ export const App: React.FC = () => {
                 item={item}
                 openInNewTab={settings.openInNewTab}
                 canManage={authenticated}
+                editMode={editMode}
+                isPinnedSection
                 onContextMenu={handleCardContextMenu}
+                onTogglePin={(bm) => void handleTogglePin(bm)}
+                onEdit={openEditModal}
+                onDelete={setDeleteTarget}
+                t={t}
               />
             ))}
           </div>
@@ -505,7 +704,7 @@ export const App: React.FC = () => {
       )}
 
       {groupedCategories.length > 0 && (
-        <nav ref={categoryNavRef} className="category-nav-sticky" aria-label="分类导航">
+        <nav ref={categoryNavRef} className="category-nav-sticky" aria-label={t('nav.categoryAriaLabel')}>
           {groupedCategories.map((cat) => (
             <a
               key={cat.id}
@@ -525,14 +724,14 @@ export const App: React.FC = () => {
 
       <main id="main-content">
         {loading ? (
-          <div className="filter-empty-state show">正在加载书签...</div>
+          <div className="filter-empty-state show">{t('state.loading')}</div>
         ) : groupedCategories.length === 0 ? (
           <div className="filter-empty-state show">
             <p style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-main)', marginBottom: 6 }}>
-              未找到匹配的书签
+              {t('state.emptyTitle')}
             </p>
             <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-              尝试不同的关键词，或按 Esc 快速清空
+              {t('state.emptyHint')}
             </p>
           </div>
         ) : (
@@ -545,7 +744,7 @@ export const App: React.FC = () => {
                     ? (e) => handleCategoryContextMenu(e, cat, cat.count, catIdx, groupedCategories.length)
                     : undefined
                 }
-                title={authenticated ? '右键管理分类（编辑、调序、删除）' : undefined}
+                title={authenticated ? t('category.manageTooltip') : undefined}
               >
                 <div className="category-title-group" style={authenticated ? { cursor: 'context-menu' } : undefined}>
                   <span className="category-title-icon">
@@ -553,11 +752,69 @@ export const App: React.FC = () => {
                   </span>
                   <h2 className="category-title">{cat.title}</h2>
                 </div>
+
+                {authenticated && editMode && (
+                  <div className="category-inline-actions">
+                    <button
+                      type="button"
+                      className="card-action-btn"
+                      disabled={catIdx === 0}
+                      title={t('category.moveUp')}
+                      aria-label={t('category.moveUp')}
+                      onClick={() => void handleMoveCategory(cat, 'up')}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="18 15 12 9 6 15" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      className="card-action-btn"
+                      disabled={catIdx === groupedCategories.length - 1}
+                      title={t('category.moveDown')}
+                      aria-label={t('category.moveDown')}
+                      onClick={() => void handleMoveCategory(cat, 'down')}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      className="card-action-btn"
+                      title={t('category.edit')}
+                      aria-label={t('category.edit')}
+                      onClick={() => {
+                        setEditCatTarget(cat);
+                        setEditCatTitle(cat.title);
+                        setEditCatIcon(cat.icon || 'folder');
+                      }}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      className="card-action-btn card-action-btn--danger"
+                      disabled={cat.count > 0}
+                      title={cat.count > 0 ? t('category.deleteNonEmptyHint') : t('category.deleteEmpty')}
+                      aria-label={cat.count > 0 ? t('category.deleteNonEmpty') : t('category.deleteEmpty')}
+                      onClick={() => void handleDeleteCategory(cat)}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                      </svg>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {cat.count === 0 && (
                 <p style={{ fontSize: '0.84rem', color: 'var(--text-faint)', padding: '6px 2px' }}>
-                  暂无书签（右键上方分类标题可编辑或删除）
+                  {t('state.emptyCategoryHint')}
                 </p>
               )}
 
@@ -569,13 +826,28 @@ export const App: React.FC = () => {
                     </h3>
                   )}
                   <div className="cards-grid">
-                    {group.items.map((item) => (
+                    {group.items.map((item, itemIdx) => (
                       <BookmarkCard
                         key={item.id}
                         item={item}
                         openInNewTab={settings.openInNewTab}
                         canManage={authenticated}
+                        editMode={editMode}
+                        canMoveUp={itemIdx > 0}
+                        canMoveDown={itemIdx < group.items.length - 1}
+                        isDragging={draggingId === item.id}
+                        isDragOver={dragOverId === item.id}
                         onContextMenu={handleCardContextMenu}
+                        onTogglePin={(bm) => void handleTogglePin(bm)}
+                        onEdit={openEditModal}
+                        onDelete={setDeleteTarget}
+                        onMove={handleMoveBookmark}
+                        onDragStart={handleDragStart}
+                        onDragOver={handleDragOver}
+                        onDragLeave={handleDragLeave}
+                        onDrop={handleDrop}
+                        onDragEnd={handleDragEnd}
+                        t={t}
                       />
                     ))}
                   </div>
@@ -586,13 +858,13 @@ export const App: React.FC = () => {
         )}
       </main>
 
-      <Footer site={site} onOpenAbout={() => setAboutOpen(true)} />
+      <Footer site={site} onOpenAbout={() => setAboutOpen(true)} t={t} />
 
       {showBackTop && (
         <button
           type="button"
           className="back-to-top-btn"
-          aria-label="回到顶部"
+          aria-label={t('action.backToTop')}
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
@@ -606,11 +878,12 @@ export const App: React.FC = () => {
         onClose={() => setCtxMenu(null)}
         onCopyUrl={(url) => {
           void navigator.clipboard?.writeText(url);
-          showToast('已复制网址', 'success');
+          showToast(t('toast.copiedUrl'), 'success');
         }}
         onTogglePin={(item) => void handleTogglePin(item)}
         onEdit={openEditModal}
         onDelete={setDeleteTarget}
+        t={t}
       />
 
       <CategoryContextMenu
@@ -623,6 +896,7 @@ export const App: React.FC = () => {
         }}
         onMove={(c, dir) => void handleMoveCategory(c, dir)}
         onDelete={(c) => void handleDeleteCategory(c)}
+        t={t}
       />
 
       <UnlockModal
@@ -633,6 +907,7 @@ export const App: React.FC = () => {
         onPasswordChange={setPasswordInput}
         onClose={() => setUnlockOpen(false)}
         onSubmit={handleUnlockSubmit}
+        t={t}
       />
 
       <BookmarkEditModal
@@ -649,12 +924,14 @@ export const App: React.FC = () => {
         onNewCategoryIconChange={setNewCategoryIcon}
         onClose={() => setEditModalOpen(false)}
         onSubmit={handleSaveBookmark}
+        t={t}
       />
 
       <DeleteConfirmModal
         target={deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => void handleConfirmDelete()}
+        t={t}
       />
 
       <CategoryEditModal
@@ -665,25 +942,35 @@ export const App: React.FC = () => {
         onIconChange={setEditCatIcon}
         onClose={() => setEditCatTarget(null)}
         onSubmit={handleEditCategorySubmit}
+        t={t}
       />
 
       <SettingsModal
         open={settingsOpen}
+        authenticated={authenticated}
         settings={settings}
+        importing={importing}
         onSettingsChange={setSettings}
+        onExport={(fmt) => void handleExport(fmt)}
+        onImport={handleImport}
+        onInvalidFile={() => showToast(t('transfer.unsupportedFile'), 'error')}
         onClose={() => setSettingsOpen(false)}
+        t={t}
       />
 
       <AboutModal
         open={aboutOpen}
         site={site}
+        description={effectiveDescription}
+        publicSubtitle={effectivePublicSubtitle}
         authenticated={authenticated}
         bookmarkCount={bookmarks.length}
         categoryCount={categories.length}
         onClose={() => setAboutOpen(false)}
+        t={t}
       />
 
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      <ToastStack toasts={toasts} onDismiss={dismissToast} t={t} />
     </div>
   );
 };

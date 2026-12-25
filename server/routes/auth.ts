@@ -26,13 +26,13 @@ authRoutes.post('/login', async (c) => {
   if (limit.blocked) {
     const minutes = Math.ceil(limit.retryAfterSec / 60);
     c.header('Retry-After', String(limit.retryAfterSec));
-    return c.json({ error: `尝试次数过多，请 ${minutes} 分钟后再试` }, 429);
+    return c.json({ error: `尝试次数过多，请 ${minutes} 分钟后再试`, code: 'RATE_LIMITED', retryAfterMin: minutes }, 429);
   }
 
   const body = await c.req.json<{ password?: string }>().catch(() => ({ password: '' }));
   if (!body.password || !verifyPassword(body.password)) {
     recordLoginFailure(ip);
-    return c.json({ error: '访问密码错误' }, 401);
+    return c.json({ error: '访问密码错误', code: 'INVALID_PASSWORD' }, 401);
   }
 
   clearLoginFailures(ip);

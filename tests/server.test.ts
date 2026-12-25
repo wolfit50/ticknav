@@ -1,6 +1,6 @@
 /**
  * TickNav 服务端核心逻辑与安全防护集成测试
- * 使用 Node 22 内置 node:test 与 node:assert，零额外测试框架依赖
+ * 使用 Node 24 内置 node:test 与 node:assert，零额外测试框架依赖
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,10 +9,11 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { createApp } from '../server/app.js';
 import { getPassword, resetAuthStateForTest } from '../server/auth.js';
-import { parseFooterLinks } from '../server/config.js';
+import { parseDefaultLocale, parseFooterLinks } from '../server/config.js';
 import { closeDb, getFaviconDataDir } from '../server/db.js';
 import { parseMarkdownBookmarks, seedFromMarkdownIfEmpty } from '../server/import-md.js';
-import { escapeHtml, isSafeHttpUrl, isSafeIconUrl } from '../server/validation.js';
+import { parseJsonBackup, parseMarkdownBackup, parseNetscapeHtml } from '../server/transfer.js';
+import { escapeHtml, isSafeHttpUrl, isSafeIconUrl, normalizeUrlForDedup } from '../server/validation.js';
 
 let tempDir: string;
 
@@ -51,6 +52,71 @@ describe('安全校验与配置解析', () => {
 
   it('正确转义 HTML 特殊字符', () => {
     assert.equal(escapeHtml('<script>"a"&\'b\'</script>'), '&lt;script&gt;&quot;a&quot;&amp;&#39;b&#39;&lt;/script&gt;');
+  });
+
+  it('正确解析 DEFAULT_LOCALE 与归一化去重 URL', () => {
+    assert.equal(parseDefaultLocale('en-US'), 'en');
+    assert.equal(parseDefaultLocale('zh-CN'), 'zh-CN');
+    assert.equal(parseDefaultLocale('unknown'), 'auto');
+    assert.equal(
+      normalizeUrlForDedup('HTTPS://Example.COM:443/path/?a=1'),
+      normalizeUrlForDedup('https://example.com/path?a=1')
+    );
+  });
+
+  it('解析 Chrome/Firefox 导出的 Netscape HTML 书签并过滤危险协议', () => {
+    const sampleHtml = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+<DL><p>
+  <DT><H3>Bookmarks Bar</H3>
+  <DL><p>
+    <DT><H3>Dev</H3>
+    <DL><p>
+      <DT><H3>Docs</H3>
+      <DL><p>
+        <DT><A HREF="https://hono.dev">Hono &amp; Friends</A>
+        <DT><A HREF="javascript:alert(1)">Evil</A>
+      </DL><p>
+      <DT><A HREF="https://github.com/">GitHub</A>
+    </DL><p>
+    <DT><A HREF="https://example.com">Root Link</A>
+  </DL><p>
+</DL><p>`;
+    const parsed = parseNetscapeHtml(sampleHtml, false);
+    assert.equal(parsed.skippedInvalid, 1);
+    assert.equal(parsed.bookmarks.length, 3);
+    assert.deepEqual(parsed.categories.map((c) => c.title), ['Dev', 'Imported']);
+    assert.equal(parsed.bookmarks[0].title, 'Hono & Friends');
+    assert.equal(parsed.bookmarks[0].categoryTitle, 'Dev');
+    assert.equal(parsed.bookmarks[0].subCategory, 'Docs');
+    assert.equal(parsed.bookmarks[0].isPublic, false);
+    assert.equal(parsed.bookmarks[1].subCategory, '');
+    assert.equal(parsed.bookmarks[2].categoryTitle, 'Imported');
+  });
+
+  it('解析 JSON 与多分类 Markdown 备份时拦截非法协议', () => {
+    const jsonParsed = parseJsonBackup(JSON.stringify({
+      categories: [{ id: 'c1', title: 'Tools', icon: 'grid', sortOrder: 1 }],
+      bookmarks: [
+        { title: 'OK', url: 'https://example.com', categoryId: 'c1', icon: '/icons/ok.webp', isPublic: true },
+        { title: 'Bad', url: 'javascript:alert(1)', categoryId: 'c1' },
+      ],
+    }));
+    assert.equal(jsonParsed.bookmarks.length, 1);
+    assert.equal(jsonParsed.skippedInvalid, 1);
+
+    const mdParsed = parseMarkdownBackup(`
+<!-- ticknav-category: {"id":"dev","title":"开发","icon":"code"} -->
+# 开发
+## 框架
+- [React](https://react.dev) - UI 库 {pinned} {public}
+- [Bad](javascript:alert(1)) - 忽略
+`);
+    assert.equal(mdParsed.categories.length, 1);
+    assert.equal(mdParsed.bookmarks.length, 1);
+    assert.equal(mdParsed.bookmarks[0].isPinned, true);
+    assert.equal(mdParsed.bookmarks[0].isPublic, true);
+    assert.equal(mdParsed.bookmarks[0].subCategory, '框架');
   });
 
   it('解析页脚链接时同时支持简写与 JSON，并自动过滤不安全协议', () => {
@@ -248,5 +314,119 @@ describe('API 路由、鉴权与安全防护', () => {
       process.env.NAV_PASSWORD = savedEnvPwd;
       resetAuthStateForTest();
     }
+  });
+
+  it('支持导入导出闭环（JSON / Markdown / HTML 合并去重与覆盖重建）与权限校验', async () => {
+    resetAuthStateForTest();
+    const app = createApp();
+
+    // 未登录访问导出/导入/排序必须返回 401 + 错误码
+    const unauthExport = await app.request('/api/transfer/export?format=json');
+    assert.equal(unauthExport.status, 401);
+    assert.equal(((await unauthExport.json()) as { code: string }).code, 'UNAUTHORIZED');
+
+    const unauthReorder = await app.request('/api/bookmarks/reorder', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: [] }),
+    });
+    assert.equal(unauthReorder.status, 401);
+
+    // 登录
+    const loginRes = await app.request('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'TestPassword#2026' }),
+    });
+    const cookieHeader = loginRes.headers.get('set-cookie')!.split(';')[0];
+
+    // 先导出 JSON 与 Markdown
+    const jsonExp = await app.request('/api/transfer/export?format=json', { headers: { Cookie: cookieHeader } });
+    assert.equal(jsonExp.status, 200);
+    assert.ok(jsonExp.headers.get('content-disposition')?.includes('.json'));
+    const jsonText = await jsonExp.text();
+
+    const mdExp = await app.request('/api/transfer/export?format=markdown', { headers: { Cookie: cookieHeader } });
+    assert.equal(mdExp.status, 200);
+    assert.ok(mdExp.headers.get('content-disposition')?.includes('.md'));
+    const mdText = await mdExp.text();
+    assert.ok(mdText.includes('ticknav-category'));
+
+    // 畸形 JSON 导入应返回 400 + INVALID_FORMAT
+    const badImport = await app.request('/api/transfer/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ format: 'json', content: '{not json', mode: 'merge' }),
+    });
+    assert.equal(badImport.status, 400);
+    assert.equal(((await badImport.json()) as { code: string }).code, 'INVALID_FORMAT');
+
+    // 合并模式重复导入 JSON 应全部去重跳过
+    const dupImport = await app.request('/api/transfer/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ format: 'json', content: jsonText, mode: 'merge' }),
+    });
+    assert.equal(dupImport.status, 200);
+    const dupStats = ((await dupImport.json()) as { stats: { bookmarksAdded: number; skippedDuplicates: number } }).stats;
+    assert.equal(dupStats.bookmarksAdded, 0);
+    assert.ok(dupStats.skippedDuplicates > 0);
+
+    // 合并导入 HTML（默认私密）
+    const htmlImport = await app.request('/api/transfer/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({
+        format: 'html',
+        mode: 'merge',
+        defaultPublic: false,
+        content: '<DL><DT><H3>ImportedFolder</H3><DL><DT><A HREF="https://unique-import.example">Unique</A></DL></DL>',
+      }),
+    });
+    assert.equal(htmlImport.status, 200);
+    const htmlStats = ((await htmlImport.json()) as { stats: { categoriesAdded: number; bookmarksAdded: number } }).stats;
+    assert.equal(htmlStats.categoriesAdded, 1);
+    assert.equal(htmlStats.bookmarksAdded, 1);
+
+    // 验证覆盖重建 Markdown
+    const replaceRes = await app.request('/api/transfer/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ format: 'markdown', content: mdText, mode: 'replace' }),
+    });
+    assert.equal(replaceRes.status, 200);
+    const navAfter = (await (await app.request('/api/nav', { headers: { Cookie: cookieHeader } })).json()) as {
+      bookmarks: Array<{ id: number; categoryId: string; subCategory: string; sortOrder: number; url: string }>;
+    };
+    assert.ok(!navAfter.bookmarks.some((b) => b.url === 'https://unique-import.example'));
+
+    // 测试书签排序持久化与非法分类拦截
+    const badReorder = await app.request('/api/bookmarks/reorder', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ items: [{ id: navAfter.bookmarks[0].id, categoryId: 'no-such-cat', sortOrder: 1 }] }),
+    });
+    assert.equal(badReorder.status, 400);
+    assert.equal(((await badReorder.json()) as { code: string }).code, 'INVALID_CATEGORY');
+
+    const [firstBm, secondBm] = navAfter.bookmarks;
+    const reorderRes = await app.request('/api/bookmarks/reorder', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({
+        items: [
+          { id: secondBm.id, categoryId: firstBm.categoryId, subCategory: firstBm.subCategory, sortOrder: 1 },
+          { id: firstBm.id, categoryId: firstBm.categoryId, subCategory: firstBm.subCategory, sortOrder: 2 },
+        ],
+      }),
+    });
+    assert.equal(reorderRes.status, 200);
+
+    const navSorted = (await (await app.request('/api/nav', { headers: { Cookie: cookieHeader } })).json()) as {
+      bookmarks: Array<{ id: number; categoryId: string; sortOrder: number }>;
+    };
+    const sameCat = navSorted.bookmarks.filter((b) => b.categoryId === firstBm.categoryId);
+    assert.equal(sameCat[0].id, secondBm.id);
+    assert.equal(sameCat[0].sortOrder, 1);
   });
 });

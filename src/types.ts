@@ -1,3 +1,5 @@
+import type { LocaleSetting } from './i18n';
+
 export interface FooterLink {
   label: string;
   href: string;
@@ -8,6 +10,7 @@ export interface SiteConfig {
   subtitle: string;
   publicSubtitle: string;
   description: string;
+  defaultLocale: LocaleSetting;
   footerCopyright: string;
   footerCopyrightUrl: string;
   footerLinks: FooterLink[];
@@ -51,6 +54,7 @@ export interface UserSettings {
   openInNewTab: boolean;
   showPinned: boolean;
   themeMode: ThemeMode;
+  locale: LocaleSetting;
 }
 
 export interface BookmarkFormPayload {
@@ -62,4 +66,21 @@ export interface BookmarkFormPayload {
   icon: string;
   isPinned: boolean;
   isPublic: boolean;
+}
+
+export interface BookmarkReorderItem {
+  id: number;
+  categoryId?: string;
+  subCategory?: string;
+  sortOrder: number;
+}
+
+export type ImportFormat = 'html' | 'json' | 'markdown';
+export type ImportMode = 'merge' | 'replace';
+
+export interface ImportStats {
+  categoriesAdded: number;
+  bookmarksAdded: number;
+  skippedDuplicates: number;
+  skippedInvalid: number;
 }

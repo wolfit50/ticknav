@@ -15,8 +15,10 @@ import { escapeHtml } from './validation.js';
 import { authRoutes } from './routes/auth.js';
 import { bookmarkRoutes, serializeBookmark } from './routes/bookmarks.js';
 import { categoryRoutes } from './routes/categories.js';
+import { transferRoutes } from './routes/transfer.js';
 
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const MAX_API_BODY_BYTES = 5 * 1024 * 1024 + 65536;
 
 /**
  * 渲染并缓存前端入口 HTML，将环境变量中的站点标题与描述动态注入首屏
@@ -24,11 +26,17 @@ const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 function loadRenderedIndexHtml(clientDir: string): string {
   const rawHtml = fs.readFileSync(path.join(clientDir, 'index.html'), 'utf-8');
   const site = getSiteConfig();
+  const defaultDesc =
+    site.defaultLocale === 'en'
+      ? `${site.title} — An ultra-lightweight self-hosted bookmark startpage powered by Node 24 SQLite, Hono, and React.`
+      : `${site.title} — 基于 Node 24 与 SQLite 的极简高速自托管导航站，本地缓存秒开，实时在线管理。`;
+  const htmlLang = site.defaultLocale === 'en' ? 'en' : 'zh-CN';
   return rawHtml
+    .replace(/<html\s+lang="[^"]*"/, `<html lang="${htmlLang}"`)
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(site.title)}</title>`)
     .replace(
       /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/,
-      `<meta name="description" content="${escapeHtml(site.description)}" />`
+      `<meta name="description" content="${escapeHtml(site.description || defaultDesc)}" />`
     );
 }
 
@@ -38,9 +46,14 @@ export function createApp(): Hono {
   // 基础安全响应头（X-Content-Type-Options, X-Frame-Options, Referrer-Policy 等）
   app.use('*', secureHeaders());
 
-  // 同源 Origin 校验，防御跨站请求伪造（CSRF）
+  // 同源 Origin 校验（CSRF 防护）及基础请求体上限控制
   app.use('/api/*', async (c, next) => {
     if (STATE_CHANGING_METHODS.has(c.req.method)) {
+      const len = Number(c.req.header('content-length') || 0);
+      if (len > MAX_API_BODY_BYTES) {
+        return c.json({ error: '请求体过大', code: 'PAYLOAD_TOO_LARGE' }, 413);
+      }
+
       const origin = c.req.header('origin');
       if (origin) {
         const expectedHost =
@@ -50,10 +63,10 @@ export function createApp(): Hono {
         try {
           const originHost = new URL(origin).host;
           if (originHost !== expectedHost) {
-            return c.json({ error: '跨站请求被拒绝' }, 403);
+            return c.json({ error: '跨站请求被拒绝', code: 'CSRF_REJECTED' }, 403);
           }
         } catch {
-          return c.json({ error: '无效的请求来源' }, 403);
+          return c.json({ error: '无效的请求来源', code: 'CSRF_REJECTED' }, 403);
         }
       }
     }
@@ -62,7 +75,7 @@ export function createApp(): Hono {
 
   app.onError((err, c) => {
     console.error('[ticknav] Unhandled error:', err);
-    return c.json({ error: '服务器内部错误' }, 500);
+    return c.json({ error: '服务器内部错误', code: 'INTERNAL_ERROR' }, 500);
   });
 
   // 健康检查接口（不暴露未认证用户的私密书签总数）
@@ -110,6 +123,7 @@ export function createApp(): Hono {
   app.route('/api/auth', authRoutes);
   app.route('/api/bookmarks', bookmarkRoutes);
   app.route('/api/categories', categoryRoutes);
+  app.route('/api/transfer', transferRoutes);
 
   // 本地图标服务：对 SVG 施加沙箱 CSP，避免远程图标携带脚本引发同源 XSS
   app.get('/favicons/:file', (c) => {

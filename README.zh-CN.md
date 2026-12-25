@@ -1,10 +1,10 @@
 <div align="center">
   <img src="public/favicon.svg" alt="TickNav Logo" width="72" height="72" />
   <h1>TickNav</h1>
-  <p><strong>基于 Node 22 原生 SQLite、Hono 与 React 的超轻量自托管极简导航站</strong></p>
+  <p><strong>基于 Node 24 原生 SQLite、Hono 与 React 的超轻量自托管极简导航站</strong></p>
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0284c7.svg" alt="MIT License" /></a>
-    <img src="https://img.shields.io/badge/node-%3E%3D22.13-339933.svg" alt="Node 22+" />
+    <img src="https://img.shields.io/badge/node-%3E%3D24.15-339933.svg" alt="Node 24+" />
     <img src="https://img.shields.io/badge/sqlite-built--in-003b57.svg" alt="Built-in SQLite" />
     <img src="https://img.shields.io/badge/memory-~35MB%20RSS-38bdf8.svg" alt="Low Memory" />
   </p>
@@ -15,16 +15,47 @@
 
 ---
 
+## 界面预览
+
+<table>
+  <tr>
+    <td align="center"><strong>深色模式（已解锁）</strong></td>
+    <td align="center"><strong>浅色模式（公共视图）</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/desktop-dark.png" alt="TickNav 桌面端深色模式" width="460" /></td>
+    <td><img src="docs/screenshots/desktop-light.png" alt="TickNav 桌面端浅色模式" width="460" /></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center"><strong>偏好设置与导入导出</strong></td>
+    <td align="center"><strong>移动端浏览</strong></td>
+    <td align="center"><strong>移动端管理模式</strong></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/desktop-settings.png" alt="TickNav 偏好设置与数据导入导出" width="400" /></td>
+    <td><img src="docs/screenshots/mobile-dark.png" alt="TickNav 移动端浏览视图" width="180" /></td>
+    <td><img src="docs/screenshots/mobile-edit.png" alt="TickNav 移动端管理模式" width="180" /></td>
+  </tr>
+</table>
+
+---
+
 ## 核心特性
 
-- **极致轻量（~35MB 内存、零外部数据库）**：直接使用 Node 22 内置 `node:sqlite`（WAL 模式），后端通过 esbuild 打包为单一 `dist/server.mjs`，生产容器零 `node_modules`。
+- **极致轻量（~35MB 内存、零外部数据库）**：直接使用 Node 24 内置 `node:sqlite`（WAL 模式），后端通过 esbuild 打包为单一 `dist/server.mjs`，生产容器零 `node_modules`。
 - **本地快照秒开**：浏览器端缓存导航快照并在后台静默同步最新数据，作为浏览器新标签页毫秒级呈现。
 - **公私分级访问**：对外可展示精选 `{public}` 书签，个人常用与家庭内网服务默认锁定在 HttpOnly 鉴权会话之后。
 - **纯净桌面级交互**：卡片零多余操作按钮，右键任意书签或分类标题即可置顶、编辑、调序或删除；吸顶分类胶囊带 Scrollspy 滚动跟随与移动端自动居中。
 - **自动本地化 Favicon**：新增书签时后台异步拉取图标并落盘至 `DATA_DIR/favicons`，内网或无图标站点自动降级为渐变首字母 SVG。
 - **键盘优先体验**：`/` 毫秒级过滤、`L` 解锁、`N` 新建书签、`S` 偏好设置、`Esc` 一键退出。
 - **深海黑曜石 & 冰川青设计**：支持深色 / 浅色 / 跟随系统三态切换、隐藏说明紧凑模式以及移动端双列工整网格。
-- **纯环境变量配置化**：站点标题、副标题、简介、页脚版权与外链全部通过环境变量定制，无需修改任何源码。
+- **纯环境变量配置化**：站点标题、副标题、简介、默认语言、页脚版权与外链全部通过环境变量定制，无需修改任何源码。
+- **数据导入与导出（HTML / JSON / Markdown）**：支持从 Chrome / Edge / Firefox / Safari 导出的 HTML 书签文件一键迁移（合并去重 / 覆盖重建），并可随时无损导出 JSON 或 Markdown 备份。
+- **管理模式与拖拽排序**：默认浏览视图保持零冗余干扰；解锁后开启「管理模式」，即可使用移动端触控友好按钮或原生拖拽手柄调整书签与分类顺序（支持跨子分组/跨分类）。
+- **中英文双语国际化（i18n）**：零依赖类型安全词典，默认跟随浏览器语言自动识别，可在偏好设置中即时切换。
 
 ---
 
@@ -68,10 +99,11 @@ docker compose up -d
 | `DATA_DIR` | `./data`（Docker 内为 `/app/data`） | SQLite 数据库、缓存图标与持久化密钥存放目录。 |
 | `TRUST_PROXY` | `false` | 位于 Nginx / Caddy / Cloudflare 等反代后建议设为 `true`，以正确识别 HTTPS、来源 Host 与真实客户端 IP。 |
 | `SEED_ON_EMPTY` | `true` | 数据库为空时自动从 `seed/nav/*.md` 导入示例书签；设为 `false` 可空白启动。 |
+| `DEFAULT_LOCALE` | `auto` | 默认界面语言：`auto`（跟随浏览器）、`zh-CN` 或 `en`。 |
 | `SITE_TITLE` | `TickNav` | 站点名称（页头、浏览器标题栏、页脚与关于弹窗）。 |
-| `SITE_SUBTITLE` | `轻量 · 极速` | 解锁后显示的页头副标题。 |
-| `SITE_PUBLIC_SUBTITLE` | `公共精选` | 访客未解锁状态显示的页头副标题。 |
-| `SITE_DESCRIPTION` | *（自动基于标题生成）* | 页面 Meta 描述与「关于」弹窗介绍。 |
+| `SITE_SUBTITLE` | *（按语言自动回退）* | 解锁后显示的页头副标题；留空时默认 `轻量 · 极速` / `Fast · Minimal`。 |
+| `SITE_PUBLIC_SUBTITLE` | *（按语言自动回退）* | 访客未解锁状态显示的页头副标题；留空时默认 `公共精选` / `Public Picks`。 |
+| `SITE_DESCRIPTION` | *（按语言自动回退）* | 页面 Meta 描述与「关于」弹窗介绍。 |
 | `FOOTER_COPYRIGHT` | `© 当前年份 站点名称` | 页脚左侧自定义版权文案。 |
 | `FOOTER_COPYRIGHT_URL` | *（留空）* | 可选：为页脚版权文字绑定跳转链接。 |
 | `FOOTER_LINKS` | `GitHub\|https://github.com/wolfit50/ticknav` | 页脚右侧外链，支持 `名称\|URL,名称2\|URL2` 或 JSON 数组 `[{"label":"...","href":"..."}]`，留空则仅显示「关于」。 |
@@ -121,7 +153,7 @@ npm run seed -- --force
 
 ## 本地开发与验证
 
-**环境要求**：Node.js `>= 22.13.0`（需内置 `node:sqlite`）。
+**环境要求**：Node.js `>= 24.15.0`（内置 `node:sqlite`，无实验性警告）。
 
 ```bash
 git clone https://github.com/wolfit50/ticknav.git

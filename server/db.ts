@@ -1,6 +1,6 @@
 /**
  * 数据库模块
- * 基于 Node 22 内置 node:sqlite，零外部数据库依赖，默认启用 WAL 与外键约束
+ * 基于 Node 24 内置 node:sqlite，零外部数据库依赖，默认启用 WAL 与外键约束
  */
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
