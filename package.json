@@ -1,0 +1,57 @@
+{
+  "name": "ticknav",
+  "version": "1.0.0",
+  "description": "An ultra-lightweight, self-hosted bookmark startpage powered by Node 22 SQLite, Hono, and React.",
+  "license": "MIT",
+  "type": "module",
+  "author": "wolfit50",
+  "homepage": "https://github.com/wolfit50/ticknav",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wolfit50/ticknav.git"
+  },
+  "bugs": {
+    "url": "https://github.com/wolfit50/ticknav/issues"
+  },
+  "keywords": [
+    "startpage",
+    "bookmarks",
+    "navigation",
+    "self-hosted",
+    "sqlite",
+    "hono",
+    "react",
+    "docker"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev:server": "tsx watch --no-warnings=ExperimentalWarning server/index.ts",
+    "dev:web": "vite",
+    "dev": "node scripts/dev.mjs",
+    "build:web": "vite build",
+    "build:server": "node scripts/build-server.mjs",
+    "build": "npm run build:web && npm run build:server",
+    "typecheck": "tsc --noEmit",
+    "test": "node --no-warnings=ExperimentalWarning --import tsx --test tests/*.test.ts",
+    "start": "node --no-warnings=ExperimentalWarning --max-old-space-size=96 dist/server.mjs",
+    "seed": "tsx --no-warnings=ExperimentalWarning server/import-md.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.2.0",
+    "hono": "^4.7.7",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "esbuild": "^0.25.2",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}

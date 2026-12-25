@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>TickNav</title>
+    <meta name="description" content="TickNav — 基于 Node 22 与 SQLite 的极简高速自托管导航站，本地缓存秒开，实时在线管理。" />
+    <meta name="theme-color" content="#071018" id="meta-theme-color" />
+    <script>
+      (function () {
+        var s = {};
+        try {
+          s = JSON.parse(localStorage.getItem('ticknav_user_settings') || '{}');
+        } catch (e) {}
+        var darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+        var theme =
+          s.themeMode === 'light'
+            ? 'light'
+            : s.themeMode === 'system'
+              ? darkQuery.matches
+                ? 'dark'
+                : 'light'
+              : 'dark';
+        document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.classList.toggle('hide-bookmark-desc', Boolean(s.hideDesc));
+        document.documentElement.classList.toggle('hide-pinned-section', s.showPinned === false);
+        var meta = document.getElementById('meta-theme-color');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#071018' : '#f2f7fa');
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

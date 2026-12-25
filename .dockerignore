@@ -1,0 +1,16 @@
+.git
+.github
+node_modules
+dist
+data
+tests
+.env
+.env.local
+*.log
+README.md
+README.zh-CN.md
+CHANGELOG.md
+CONTRIBUTING.md
+SECURITY.md
+LICENSE
+docker-compose.yml

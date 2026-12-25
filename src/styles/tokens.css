@@ -1,0 +1,86 @@
+/**
+ * TickNav - 深海仪器设计系统 Design Tokens (Marine Obsidian & Glacier Cyan)
+ * 遵循克制高效审美：深海蓝黑/冰雾亮白、冰川青蓝单点强调、高对比可读性
+ */
+
+:root {
+  /* 基础色彩：亮色模式 (Glacier Daylight) */
+  --bg-primary: #f2f7fa;
+  --bg-surface: rgba(255, 255, 255, 0.86);
+  --bg-surface-hover: #ffffff;
+  --bg-card: rgba(255, 255, 255, 0.88);
+  --bg-card-hover: #ffffff;
+
+  --border-subtle: rgba(15, 39, 66, 0.10);
+  --border-hover: rgba(2, 132, 199, 0.45);
+
+  --text-main: #0c1f33;
+  --text-muted: #4b657d;
+  --text-faint: #647d94;
+
+  --accent-primary: #0284c7;
+  --accent-primary-hover: #0369a1;
+  --accent-fg: #ffffff;
+  --accent-light: rgba(2, 132, 199, 0.11);
+  --accent-glow: rgba(2, 132, 199, 0.24);
+
+  --badge-bg: rgba(2, 132, 199, 0.08);
+  --badge-text: #0369a1;
+
+  /* 毛玻璃与投影参数 */
+  --glass-blur: blur(14px);
+  --glass-border: 1px solid rgba(15, 39, 66, 0.09);
+  --shadow-sm: 0 1px 2px rgba(12, 31, 51, 0.04);
+  --shadow-md: 0 6px 20px -6px rgba(12, 31, 51, 0.10), 0 2px 6px -2px rgba(12, 31, 51, 0.05);
+  --shadow-lg: 0 20px 44px -12px rgba(12, 31, 51, 0.18), 0 8px 18px -6px rgba(12, 31, 51, 0.08);
+  --shadow-hover: 0 10px 24px -6px rgba(2, 132, 199, 0.14), 0 4px 10px -4px rgba(12, 31, 51, 0.06);
+
+  /* 圆角 */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-pill: 9999px;
+
+  /* 过渡动画 */
+  --transition-fast: 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-smooth: 220ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* 极克制顶部环境微光 */
+  --ambient-radial-1: radial-gradient(ellipse 70% 40% at 20% 0%, rgba(2, 132, 199, 0.06) 0%, transparent 65%);
+  --ambient-radial-2: radial-gradient(ellipse 60% 35% at 85% 8%, rgba(6, 182, 212, 0.05) 0%, transparent 60%);
+}
+
+/* 深色模式（默认生效：Marine Obsidian） */
+[data-theme="dark"],
+:root:not([data-theme="light"]) {
+  --bg-primary: #071018;
+  --bg-surface: rgba(15, 27, 39, 0.84);
+  --bg-surface-hover: #152535;
+  --bg-card: rgba(15, 27, 39, 0.82);
+  --bg-card-hover: #152535;
+
+  --border-subtle: rgba(148, 197, 232, 0.11);
+  --border-hover: rgba(56, 189, 248, 0.50);
+
+  --text-main: #f0f6fc;
+  --text-muted: #93afc6;
+  --text-faint: #7b9ab3;
+
+  --accent-primary: #38bdf8;
+  --accent-primary-hover: #7dd3fc;
+  --accent-fg: #071018;
+  --accent-light: rgba(56, 189, 248, 0.14);
+  --accent-glow: rgba(56, 189, 248, 0.28);
+
+  --badge-bg: rgba(56, 189, 248, 0.12);
+  --badge-text: #7dd3fc;
+
+  --glass-border: 1px solid rgba(148, 197, 232, 0.11);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 8px 24px -6px rgba(0, 0, 0, 0.52);
+  --shadow-lg: 0 24px 52px -12px rgba(0, 0, 0, 0.72), 0 8px 20px -6px rgba(0, 0, 0, 0.45);
+  --shadow-hover: 0 12px 28px -8px rgba(0, 0, 0, 0.65), 0 0 18px -4px rgba(56, 189, 248, 0.22);
+
+  --ambient-radial-1: radial-gradient(ellipse 70% 40% at 18% 0%, rgba(14, 165, 233, 0.11) 0%, transparent 65%);
+  --ambient-radial-2: radial-gradient(ellipse 55% 35% at 82% 10%, rgba(6, 182, 212, 0.08) 0%, transparent 60%);
+}
