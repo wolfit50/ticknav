@@ -19,7 +19,7 @@ import { closeDb, getFaviconDataDir } from '../server/db.js';
 import { fetchFaviconInBackground, isPrivateOrLocalHost } from '../server/favicon.js';
 import { parseMarkdownBookmarks, seedFromMarkdownIfEmpty } from '../server/import-md.js';
 import { parseJsonBackup, parseMarkdownBackup, parseNetscapeHtml } from '../server/transfer.js';
-import { renderSsrPage, resolveRequestLocale, serializeJsonForScript } from '../server/ssr.js';
+import { renderPublicSsrHtml, serializeJsonForScript } from '../server/ssr.js';
 import { escapeHtml, isSafeHttpUrl, isSafeIconUrl, normalizeUrlForDedup } from '../server/validation.js';
 
 let tempDir: string;
@@ -756,7 +756,7 @@ describe('API 路由、鉴权与安全防护', () => {
     assert.equal((await app.request(`/api/categories/${catB.id}`, { method: 'DELETE', headers: { Cookie: cookieHeader } })).status, 200);
   });
 
-  it('SSR 首屏直出正确渲染书签 HTML、响应语言并防脚本注入', async () => {
+  it('公开页 SSR 直出书签 HTML、防脚本注入，且登录态请求 `/` 不泄露私密书签', async () => {
     const template = `<!doctype html><html lang="zh-CN"><head><title>Old</title><meta name="description" content="old" /></head><body><div id="root"></div></body></html>`;
     const sampleNav = {
       authenticated: false,
@@ -791,32 +791,53 @@ describe('API 路由、鉴权与安全防护', () => {
       ],
     };
 
-    const htmlZh = renderSsrPage(template, sampleNav, 'zh-CN,en;q=0.9');
-    assert.ok(htmlZh.includes('<html lang="zh-CN">'));
-    assert.ok(htmlZh.includes('开发工具'));
-    assert.ok(htmlZh.includes('https://example.com'));
-    assert.ok(htmlZh.includes('Safe $&amp; &lt;/script&gt; Link'));
-    assert.ok(htmlZh.includes('<script id="__TICKNAV_DATA__" type="application/json">'));
-    assert.ok(!htmlZh.includes('Safe $& </script> Link'));
+    const html = renderPublicSsrHtml(template, sampleNav);
+    assert.ok(html.includes('开发工具') && html.includes('https://example.com'));
+    assert.ok(html.includes('Safe $&amp; &lt;/script&gt; Link'));
+    assert.ok(!html.includes('Safe $& </script> Link'));
     assert.ok(serializeJsonForScript({ a: '</script>' }).includes('\\u003c/script\\u003e'));
 
-    const htmlEn = renderSsrPage(template, sampleNav, 'en-US,en;q=0.9');
-    assert.ok(htmlEn.includes('<html lang="en">'));
-    assert.equal(resolveRequestLocale('auto', 'en-US'), 'en');
-    assert.equal(resolveRequestLocale('auto', 'zh-CN,en;q=0.9'), 'zh-CN');
-    assert.equal(resolveRequestLocale('en', 'zh-CN'), 'en');
+    if (!fs.existsSync(path.resolve(process.cwd(), 'dist', 'client', 'index.html'))) return;
 
-    // 验证 Hono 路由层：未登录首页返回含公开书签的 SSR HTML，且带 no-store 与 Vary 头
-    if (fs.existsSync(path.resolve(process.cwd(), 'dist', 'client', 'index.html'))) {
-      const app = createApp();
-      const res = await app.request('/');
-      assert.equal(res.status, 200);
-      assert.equal(res.headers.get('cache-control'), 'no-store');
-      assert.ok(res.headers.get('vary')?.includes('Cookie'));
-      const html = await res.text();
-      assert.ok(html.includes('id="__TICKNAV_DATA__"'));
-      assert.ok(html.includes('class="app-container"'));
-      assert.ok(html.includes('bookmark-card'));
+    resetAuthStateForTest();
+    const app = createApp();
+    const loginRes = await app.request('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'TestPassword#2026' }),
+    });
+    const cookieHeader = loginRes.headers.get('set-cookie')!.split(';')[0];
+    const { category: privCat } = (await (
+      await app.request('/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+        body: JSON.stringify({ title: 'SSR私密分类', icon: 'folder' }),
+      })
+    ).json()) as { category: { id: string } };
+    const { bookmark: privBm } = (await (
+      await app.request('/api/bookmarks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+        body: JSON.stringify({
+          title: 'SSR_PRIVATE_ONLY_SECRET',
+          url: 'https://private-ssr.example',
+          categoryId: privCat.id,
+          isPublic: false,
+        }),
+      })
+    ).json()) as { bookmark: { id: number } };
+
+    try {
+      const homeRes = await app.request('/', { headers: { Cookie: cookieHeader } });
+      assert.equal(homeRes.status, 200);
+      assert.equal(homeRes.headers.get('cache-control'), 'no-cache');
+      const homeHtml = await homeRes.text();
+      assert.ok(homeHtml.includes('id="__TICKNAV_DATA__"') && homeHtml.includes('bookmark-card'));
+      assert.ok(homeHtml.includes('"authenticated":false'));
+      assert.ok(!homeHtml.includes('SSR_PRIVATE_ONLY_SECRET') && !homeHtml.includes('SSR私密分类'));
+    } finally {
+      await app.request(`/api/bookmarks/${privBm.id}`, { method: 'DELETE', headers: { Cookie: cookieHeader } });
+      await app.request(`/api/categories/${privCat.id}`, { method: 'DELETE', headers: { Cookie: cookieHeader } });
     }
   });
 });

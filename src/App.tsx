@@ -4,7 +4,7 @@ import { useToast } from './hooks/useToast';
 import { useSettings } from './hooks/useSettings';
 import { useCategoryScrollSpy } from './hooks/useCategoryScrollSpy';
 import { useBookmarkReorder } from './hooks/useBookmarkReorder';
-import { createTranslator, resolveLocale, translateApiError, type ResolvedLocale } from './i18n';
+import { createTranslator, resolveLocale, translateApiError } from './i18n';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { BookmarkCard } from './components/BookmarkCard';
@@ -70,12 +70,7 @@ function readCachedNav(): NavPayload | null {
   return null;
 }
 
-export interface AppProps {
-  initialData?: NavPayload;
-  initialLocale?: ResolvedLocale;
-}
-
-export const App: React.FC<AppProps> = ({ initialData, initialLocale }) => {
+export const App: React.FC<{ initialData?: NavPayload }> = ({ initialData }) => {
   const initialCache = useMemo(() => (initialData ? null : readCachedNav()), [initialData]);
   const bootstrapData = initialData ?? initialCache;
   const [authenticated, setAuthenticated] = useState<boolean>(bootstrapData?.authenticated ?? false);
@@ -83,21 +78,19 @@ export const App: React.FC<AppProps> = ({ initialData, initialLocale }) => {
   const [categories, setCategories] = useState<Category[]>(bootstrapData?.categories ?? []);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>(bootstrapData?.bookmarks ?? []);
   const [loading, setLoading] = useState<boolean>(!bootstrapData);
-  const [clientReady, setClientReady] = useState<boolean>(false);
 
-  const { settings, setSettings, cycleTheme } = useSettings();
+  const { settings, setSettings, cycleTheme, hydrated } = useSettings();
   const { toasts, showToast, dismissToast } = useToast();
 
-  useEffect(() => {
-    setClientReady(true);
-  }, []);
-
+  // 水合前语言与服务端保持一致，水合后再读取浏览器/本地偏好
   const resolvedLocale = useMemo(
     () =>
-      !clientReady && initialLocale
-        ? initialLocale
-        : resolveLocale(settings.locale, site.defaultLocale, initialLocale),
-    [clientReady, initialLocale, settings.locale, site.defaultLocale]
+      hydrated
+        ? resolveLocale(settings.locale, site.defaultLocale)
+        : site.defaultLocale === 'en'
+          ? 'en'
+          : 'zh-CN',
+    [hydrated, settings.locale, site.defaultLocale]
   );
   const t = useMemo(() => createTranslator(resolvedLocale), [resolvedLocale]);
 
@@ -147,10 +140,9 @@ export const App: React.FC<AppProps> = ({ initialData, initialLocale }) => {
   }, [showToast]);
 
   useEffect(() => {
-    // 已有 SSR 首屏数据时无需重复请求 /api/nav
-    if (initialData) return;
+    // 服务端 SSR 恒定输出公开视图，水合后静默同步 /api/nav 以升级登录态并获取最新数据
     void refreshNav();
-  }, [initialData, refreshNav]);
+  }, [refreshNav]);
 
   useEffect(() => {
     document.title = authenticated ? site.title : `${site.title} - ${effectivePublicSubtitle}`;

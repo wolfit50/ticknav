@@ -12,7 +12,7 @@ import { getDb, type BookmarkRow, type CategoryRow } from './db.js';
 import { isAuthenticated } from './auth.js';
 import { getSiteConfig, shouldTrustProxy } from './config.js';
 import { buildFaviconIndex, readFaviconFile } from './favicon.js';
-import { renderFallbackIndexHtml, renderSsrPage, resolveRequestLocale } from './ssr.js';
+import { renderPublicSsrHtml } from './ssr.js';
 import { authRoutes } from './routes/auth.js';
 import { bookmarkRoutes, serializeBookmark } from './routes/bookmarks.js';
 import { categoryRoutes } from './routes/categories.js';
@@ -151,22 +151,16 @@ export function createApp(): Hono {
   const clientDir = path.resolve(process.cwd(), 'dist', 'client');
   if (fs.existsSync(clientDir)) {
     const rawIndexHtml = fs.readFileSync(path.join(clientDir, 'index.html'), 'utf-8');
-    // 按请求动态执行 SSR 首屏直出；若异常则自动降级回壳 HTML
+    // 恒定仅对公开视图执行 SSR 首屏直出，私密书签仅由已鉴权客户端通过 /api/nav 拉取
     const sendSsrHtml = (c: Context) => {
-      const navPayload = buildNavPayload(isAuthenticated(c));
-      const acceptLanguage = c.req.header('accept-language');
-      let html: string;
       try {
-        html = renderSsrPage(rawIndexHtml, navPayload, acceptLanguage);
+        return c.html(renderPublicSsrHtml(rawIndexHtml, buildNavPayload(false)), 200, {
+          'Cache-Control': 'no-cache',
+        });
       } catch (err) {
         console.error('[ticknav] SSR render failed, falling back to CSR shell:', err);
-        const locale = resolveRequestLocale(navPayload.site.defaultLocale, acceptLanguage);
-        html = renderFallbackIndexHtml(rawIndexHtml, navPayload, locale);
+        return c.html(rawIndexHtml, 200, { 'Cache-Control': 'no-cache' });
       }
-      return c.html(html, 200, {
-        'Cache-Control': 'no-store',
-        Vary: 'Cookie, Accept-Language',
-      });
     };
     app.get('/', sendSsrHtml);
     app.get('/index.html', sendSsrHtml);
