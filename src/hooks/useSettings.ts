@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { UserSettings } from '../types';
 
 const SETTINGS_KEY = 'ticknav_user_settings';
@@ -30,9 +30,18 @@ function readSettings(): UserSettings {
 }
 
 export function useSettings() {
-  const [settings, setSettings] = useState<UserSettings>(readSettings);
+  // 首次渲染固定使用默认配置，与服务端 SSR 输出保持一致以避免水合不匹配
+  const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
+  const hydratedRef = useRef(false);
 
   useEffect(() => {
+    const stored = readSettings();
+    hydratedRef.current = true;
+    setSettings(stored);
+  }, []);
+
+  useEffect(() => {
+    if (!hydratedRef.current) return;
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     } catch {}

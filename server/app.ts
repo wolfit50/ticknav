@@ -4,7 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
 import { serveStatic } from '@hono/node-server/serve-static';
@@ -12,33 +12,58 @@ import { getDb, type BookmarkRow, type CategoryRow } from './db.js';
 import { isAuthenticated } from './auth.js';
 import { getSiteConfig, shouldTrustProxy } from './config.js';
 import { buildFaviconIndex, readFaviconFile } from './favicon.js';
-import { escapeHtml } from './validation.js';
+import { renderFallbackIndexHtml, renderSsrPage, resolveRequestLocale } from './ssr.js';
 import { authRoutes } from './routes/auth.js';
 import { bookmarkRoutes, serializeBookmark } from './routes/bookmarks.js';
 import { categoryRoutes } from './routes/categories.js';
 import { transferRoutes } from './routes/transfer.js';
+import type { NavPayload } from '../src/types';
 
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const MAX_API_BODY_BYTES = 5 * 1024 * 1024 + 65536;
 
 /**
- * 渲染并缓存前端入口 HTML，将环境变量中的站点标题与描述动态注入首屏
+ * 根据登录态查询并组装导航载荷，供 /api/nav 与 SSR 首屏渲染共同复用
  */
-function loadRenderedIndexHtml(clientDir: string): string {
-  const rawHtml = fs.readFileSync(path.join(clientDir, 'index.html'), 'utf-8');
-  const site = getSiteConfig();
-  const defaultDesc =
-    site.defaultLocale === 'en'
-      ? `${site.title} — An ultra-lightweight self-hosted bookmark startpage powered by Node 24 SQLite, Hono, and React.`
-      : `${site.title} — 基于 Node 24 与 SQLite 的极简高速自托管导航站，本地缓存秒开，实时在线管理。`;
-  const htmlLang = site.defaultLocale === 'en' ? 'en' : 'zh-CN';
-  return rawHtml
-    .replace(/<html\s+lang="[^"]*"/, `<html lang="${htmlLang}"`)
-    .replace(/<title>[\s\S]*?<\/title>/, `<title>${escapeHtml(site.title)}</title>`)
-    .replace(
-      /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/,
-      `<meta name="description" content="${escapeHtml(site.description || defaultDesc)}" />`
-    );
+function buildNavPayload(authed: boolean): NavPayload {
+  const db = getDb();
+
+  // 未登录时仅返回包含至少一个公开书签的分类，避免暴露私密分类名称
+  const categories = (
+    authed
+      ? db
+          .prepare('SELECT id, title, icon, sort_order FROM categories ORDER BY sort_order ASC, id ASC')
+          .all()
+      : db
+          .prepare(
+            `SELECT DISTINCT c.id, c.title, c.icon, c.sort_order
+             FROM categories c
+             INNER JOIN bookmarks b ON b.category_id = c.id
+             WHERE b.is_public = 1
+             ORDER BY c.sort_order ASC, c.id ASC`
+          )
+          .all()
+  ) as unknown as CategoryRow[];
+
+  const bookmarks = (
+    authed
+      ? db.prepare('SELECT * FROM bookmarks ORDER BY sort_order ASC, id ASC').all()
+      : db.prepare('SELECT * FROM bookmarks WHERE is_public = 1 ORDER BY sort_order ASC, id ASC').all()
+  ) as unknown as BookmarkRow[];
+
+  const faviconFiles = buildFaviconIndex();
+
+  return {
+    authenticated: authed,
+    site: getSiteConfig(),
+    categories: categories.map((cat) => ({
+      id: cat.id,
+      title: cat.title,
+      icon: cat.icon,
+      sortOrder: cat.sort_order,
+    })),
+    bookmarks: bookmarks.map((b) => serializeBookmark(b, faviconFiles)),
+  };
 }
 
 export function createApp(): Hono {
@@ -95,49 +120,7 @@ export function createApp(): Hono {
   });
 
   app.get('/api/nav', (c) => {
-    const authed = isAuthenticated(c);
-    const db = getDb();
-
-    // 未登录时仅返回包含至少一个公开书签的分类，避免暴露私密分类名称
-    const categories = (
-      authed
-        ? db
-            .prepare('SELECT id, title, icon, sort_order FROM categories ORDER BY sort_order ASC, id ASC')
-            .all()
-        : db
-            .prepare(
-              `SELECT DISTINCT c.id, c.title, c.icon, c.sort_order
-               FROM categories c
-               INNER JOIN bookmarks b ON b.category_id = c.id
-               WHERE b.is_public = 1
-               ORDER BY c.sort_order ASC, c.id ASC`
-            )
-            .all()
-    ) as unknown as CategoryRow[];
-
-    const bookmarks = (
-      authed
-        ? db.prepare('SELECT * FROM bookmarks ORDER BY sort_order ASC, id ASC').all()
-        : db.prepare('SELECT * FROM bookmarks WHERE is_public = 1 ORDER BY sort_order ASC, id ASC').all()
-    ) as unknown as BookmarkRow[];
-
-    const faviconFiles = buildFaviconIndex();
-
-    return c.json(
-      {
-        authenticated: authed,
-        site: getSiteConfig(),
-        categories: categories.map((cat) => ({
-          id: cat.id,
-          title: cat.title,
-          icon: cat.icon,
-          sortOrder: cat.sort_order,
-        })),
-        bookmarks: bookmarks.map((b) => serializeBookmark(b, faviconFiles)),
-      },
-      200,
-      { 'Cache-Control': 'no-store' }
-    );
+    return c.json(buildNavPayload(isAuthenticated(c)), 200, { 'Cache-Control': 'no-store' });
   });
 
   app.route('/api/auth', authRoutes);
@@ -167,12 +150,28 @@ export function createApp(): Hono {
 
   const clientDir = path.resolve(process.cwd(), 'dist', 'client');
   if (fs.existsSync(clientDir)) {
-    const cachedIndexHtml = loadRenderedIndexHtml(clientDir);
-    // 首页与 /index.html 优先返回已注入环境变量标题/描述的 HTML
-    app.get('/', (c) => c.html(cachedIndexHtml));
-    app.get('/index.html', (c) => c.html(cachedIndexHtml));
+    const rawIndexHtml = fs.readFileSync(path.join(clientDir, 'index.html'), 'utf-8');
+    // 按请求动态执行 SSR 首屏直出；若异常则自动降级回壳 HTML
+    const sendSsrHtml = (c: Context) => {
+      const navPayload = buildNavPayload(isAuthenticated(c));
+      const acceptLanguage = c.req.header('accept-language');
+      let html: string;
+      try {
+        html = renderSsrPage(rawIndexHtml, navPayload, acceptLanguage);
+      } catch (err) {
+        console.error('[ticknav] SSR render failed, falling back to CSR shell:', err);
+        const locale = resolveRequestLocale(navPayload.site.defaultLocale, acceptLanguage);
+        html = renderFallbackIndexHtml(rawIndexHtml, navPayload, locale);
+      }
+      return c.html(html, 200, {
+        'Cache-Control': 'no-store',
+        Vary: 'Cookie, Accept-Language',
+      });
+    };
+    app.get('/', sendSsrHtml);
+    app.get('/index.html', sendSsrHtml);
     app.use('/*', serveStatic({ root: './dist/client' }));
-    app.get('*', (c) => c.html(cachedIndexHtml));
+    app.get('*', sendSsrHtml);
   }
 
   return app;

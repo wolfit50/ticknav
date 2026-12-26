@@ -4,7 +4,7 @@ import { useToast } from './hooks/useToast';
 import { useSettings } from './hooks/useSettings';
 import { useCategoryScrollSpy } from './hooks/useCategoryScrollSpy';
 import { useBookmarkReorder } from './hooks/useBookmarkReorder';
-import { createTranslator, resolveLocale, translateApiError } from './i18n';
+import { createTranslator, resolveLocale, translateApiError, type ResolvedLocale } from './i18n';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { BookmarkCard } from './components/BookmarkCard';
@@ -70,20 +70,34 @@ function readCachedNav(): NavPayload | null {
   return null;
 }
 
-export const App: React.FC = () => {
-  const initialCache = useMemo(() => readCachedNav(), []);
-  const [authenticated, setAuthenticated] = useState<boolean>(initialCache?.authenticated ?? false);
-  const [site, setSite] = useState<SiteConfig>(initialCache?.site ?? DEFAULT_SITE_CONFIG);
-  const [categories, setCategories] = useState<Category[]>(initialCache?.categories ?? []);
-  const [bookmarks, setBookmarks] = useState<Bookmark[]>(initialCache?.bookmarks ?? []);
-  const [loading, setLoading] = useState<boolean>(!initialCache);
+export interface AppProps {
+  initialData?: NavPayload;
+  initialLocale?: ResolvedLocale;
+}
+
+export const App: React.FC<AppProps> = ({ initialData, initialLocale }) => {
+  const initialCache = useMemo(() => (initialData ? null : readCachedNav()), [initialData]);
+  const bootstrapData = initialData ?? initialCache;
+  const [authenticated, setAuthenticated] = useState<boolean>(bootstrapData?.authenticated ?? false);
+  const [site, setSite] = useState<SiteConfig>(bootstrapData?.site ?? DEFAULT_SITE_CONFIG);
+  const [categories, setCategories] = useState<Category[]>(bootstrapData?.categories ?? []);
+  const [bookmarks, setBookmarks] = useState<Bookmark[]>(bootstrapData?.bookmarks ?? []);
+  const [loading, setLoading] = useState<boolean>(!bootstrapData);
+  const [clientReady, setClientReady] = useState<boolean>(false);
 
   const { settings, setSettings, cycleTheme } = useSettings();
   const { toasts, showToast, dismissToast } = useToast();
 
+  useEffect(() => {
+    setClientReady(true);
+  }, []);
+
   const resolvedLocale = useMemo(
-    () => resolveLocale(settings.locale, site.defaultLocale),
-    [settings.locale, site.defaultLocale]
+    () =>
+      !clientReady && initialLocale
+        ? initialLocale
+        : resolveLocale(settings.locale, site.defaultLocale, initialLocale),
+    [clientReady, initialLocale, settings.locale, site.defaultLocale]
   );
   const t = useMemo(() => createTranslator(resolvedLocale), [resolvedLocale]);
 
@@ -133,8 +147,10 @@ export const App: React.FC = () => {
   }, [showToast]);
 
   useEffect(() => {
+    // 已有 SSR 首屏数据时无需重复请求 /api/nav
+    if (initialData) return;
     void refreshNav();
-  }, [refreshNav]);
+  }, [initialData, refreshNav]);
 
   useEffect(() => {
     document.title = authenticated ? site.title : `${site.title} - ${effectivePublicSubtitle}`;

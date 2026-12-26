@@ -15,7 +15,11 @@ const CATALOGS: Record<ResolvedLocale, Record<MessageKey, string>> = {
   en,
 };
 
-export function resolveLocale(setting: LocaleSetting, serverDefault: LocaleSetting = 'auto'): ResolvedLocale {
+export function resolveLocale(
+  setting: LocaleSetting,
+  serverDefault: LocaleSetting = 'auto',
+  fallbackLocale: ResolvedLocale = 'zh-CN'
+): ResolvedLocale {
   const effective = setting === 'auto' ? serverDefault : setting;
   if (effective === 'zh-CN' || effective === 'en') return effective;
 
@@ -24,7 +28,7 @@ export function resolveLocale(setting: LocaleSetting, serverDefault: LocaleSetti
     if (lang.startsWith('zh')) return 'zh-CN';
     if (lang) return 'en';
   }
-  return 'zh-CN';
+  return fallbackLocale;
 }
 
 export function createTranslator(locale: ResolvedLocale): TranslateFn {

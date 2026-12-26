@@ -19,6 +19,7 @@ import { closeDb, getFaviconDataDir } from '../server/db.js';
 import { fetchFaviconInBackground, isPrivateOrLocalHost } from '../server/favicon.js';
 import { parseMarkdownBookmarks, seedFromMarkdownIfEmpty } from '../server/import-md.js';
 import { parseJsonBackup, parseMarkdownBackup, parseNetscapeHtml } from '../server/transfer.js';
+import { renderSsrPage, resolveRequestLocale, serializeJsonForScript } from '../server/ssr.js';
 import { escapeHtml, isSafeHttpUrl, isSafeIconUrl, normalizeUrlForDedup } from '../server/validation.js';
 
 let tempDir: string;
@@ -753,5 +754,69 @@ describe('API 路由、鉴权与安全防护', () => {
     await app.request(`/api/bookmarks/${bm.id}`, { method: 'DELETE', headers: { Cookie: cookieHeader } });
     assert.equal((await app.request(`/api/categories/${catA.id}`, { method: 'DELETE', headers: { Cookie: cookieHeader } })).status, 200);
     assert.equal((await app.request(`/api/categories/${catB.id}`, { method: 'DELETE', headers: { Cookie: cookieHeader } })).status, 200);
+  });
+
+  it('SSR 首屏直出正确渲染书签 HTML、响应语言并防脚本注入', async () => {
+    const template = `<!doctype html><html lang="zh-CN"><head><title>Old</title><meta name="description" content="old" /></head><body><div id="root"></div></body></html>`;
+    const sampleNav = {
+      authenticated: false,
+      site: {
+        title: 'TickNav Demo',
+        subtitle: '',
+        publicSubtitle: '',
+        description: '',
+        defaultLocale: 'auto' as const,
+        footerCopyright: '',
+        footerCopyrightUrl: '',
+        footerLinks: [],
+      },
+      categories: [{ id: 'dev', title: '开发工具', icon: 'code', sortOrder: 1 }],
+      bookmarks: [
+        {
+          id: 1,
+          title: 'Safe $& </script> Link',
+          url: 'https://example.com',
+          desc: '公开书签描述',
+          categoryId: 'dev',
+          subCategory: '常用',
+          icon: '',
+          iconUrl: null,
+          hostname: 'example.com',
+          isPinned: true,
+          isPublic: true,
+          sortOrder: 1,
+          createdAt: 0,
+          updatedAt: 0,
+        },
+      ],
+    };
+
+    const htmlZh = renderSsrPage(template, sampleNav, 'zh-CN,en;q=0.9');
+    assert.ok(htmlZh.includes('<html lang="zh-CN">'));
+    assert.ok(htmlZh.includes('开发工具'));
+    assert.ok(htmlZh.includes('https://example.com'));
+    assert.ok(htmlZh.includes('Safe $&amp; &lt;/script&gt; Link'));
+    assert.ok(htmlZh.includes('<script id="__TICKNAV_DATA__" type="application/json">'));
+    assert.ok(!htmlZh.includes('Safe $& </script> Link'));
+    assert.ok(serializeJsonForScript({ a: '</script>' }).includes('\\u003c/script\\u003e'));
+
+    const htmlEn = renderSsrPage(template, sampleNav, 'en-US,en;q=0.9');
+    assert.ok(htmlEn.includes('<html lang="en">'));
+    assert.equal(resolveRequestLocale('auto', 'en-US'), 'en');
+    assert.equal(resolveRequestLocale('auto', 'zh-CN,en;q=0.9'), 'zh-CN');
+    assert.equal(resolveRequestLocale('en', 'zh-CN'), 'en');
+
+    // 验证 Hono 路由层：未登录首页返回含公开书签的 SSR HTML，且带 no-store 与 Vary 头
+    if (fs.existsSync(path.resolve(process.cwd(), 'dist', 'client', 'index.html'))) {
+      const app = createApp();
+      const res = await app.request('/');
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+      assert.ok(res.headers.get('vary')?.includes('Cookie'));
+      const html = await res.text();
+      assert.ok(html.includes('id="__TICKNAV_DATA__"'));
+      assert.ok(html.includes('class="app-container"'));
+      assert.ok(html.includes('bookmark-card'));
+    }
   });
 });
